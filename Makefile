@@ -1,4 +1,6 @@
-.PHONY: all web server server-amd64 server-arm64 mods mod-1.21.1 mod-26.3 test clean
+.PHONY: all web server server-amd64 server-arm64 container container-push mods mod-1.21.1 mod-26.3 test clean
+
+IMAGE ?= ghcr.io/nixigaj/itmc-infra:latest
 
 ROOT := $(CURDIR)
 GO := $(shell command -v go 2>/dev/null || echo $(ROOT)/.toolchains/go/bin/go)
@@ -19,6 +21,13 @@ server-amd64:
 
 server-arm64:
 	bash scripts/build-server.sh arm64
+
+container:
+	podman build --platform linux/amd64 -t $(IMAGE) -f Containerfile .
+
+container-push: container
+	gh auth token | podman login ghcr.io -u nixigaj --password-stdin
+	podman push $(IMAGE)
 
 test:
 	cd server && CGO_ENABLED=1 CC="$(shell command -v musl-gcc 2>/dev/null || echo '$(ROOT)/.toolchains/zig/zig cc -target x86_64-linux-musl')" $(GO) test -v -tags "sqlite_omit_load_extension" ./...

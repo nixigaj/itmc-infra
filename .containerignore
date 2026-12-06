@@ -1,0 +1,14 @@
+.git/
+.toolchains/
+dist/
+data/
+mod/
+server.toml
+*.db
+*.db-wal
+*.db-shm
+web/node_modules/
+web/dist/
+web/.vite/
+server/internal/webembed/dist/*
+!server/internal/webembed/dist/.gitkeep

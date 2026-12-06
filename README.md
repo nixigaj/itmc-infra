@@ -24,10 +24,78 @@ make server-arm64
 make mods
 ```
 
-## Driftsättning
+## Containerbygge (Podman → GHCR)
 
-1. Kopiera `server.example.toml` till `server.toml` och ange `public_url = "https://itmc.se"`, `listen_addr` och `db_path`.
-2. Starta `./dist/itmc-server-linux-amd64 -config server.toml` bakom en reverse proxy med HTTPS (t.ex. Caddy).
-3. Besök `https://itmc.se` för att registrera din första FIDO2-säkerhetsnyckel.
-4. Följ den inbyggda guiden under **Discord** i adminpanelen för att koppla din Discord-bot och godkända Discord-servrar.
-5. Skapa en serverinstans under **MC-servrar**, lägg in mod-JAR:en i Minecraft-serverns `mods/`-mapp och klistra in genererad `config/itmc.toml`.
+`Containerfile` bygger frontend + statisk musl Go-binär (true C SQLite) i en minimal `scratch`-image (`linux/amd64` och `linux/arm64`).
+
+```bash
+# Bygg x86_64-image lokalt med Podman
+podman build --platform linux/amd64 -t ghcr.io/nixigaj/itmc-infra:latest -f Containerfile .
+
+# Logga in mot GHCR via gh CLI och pusha
+gh auth token | podman login ghcr.io -u nixigaj --password-stdin
+podman push ghcr.io/nixigaj/itmc-infra:latest
+```
+
+*(Alternativt kör `make container-push`, eller pusha till `main` så bygger `.github/workflows/container.yml` både `amd64` och `arm64` automatiskt.)*
+
+## Driftsättning med Rootless Podman Quadlet
+
+1. Skapa kataloger och din konfigurationsfil på servern:
+
+```bash
+mkdir -p ~/.config/itmc ~/.local/share/itmc/data
+cp server.example.toml ~/.config/itmc/server.toml
+```
+
+Se till att `db_path = "/data/itmc.db"` och `listen_addr = ":8080"` i `~/.config/itmc/server.toml` (samt `public_url = "https://itmc.se"`).
+
+2. Skapa Quadlet-filen `~/.config/containers/systemd/itmc.container`:
+
+```ini
+[Unit]
+Description=ITMC Whitelist Web Server (itmc.se)
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=ghcr.io/nixigaj/itmc-infra:latest
+ContainerName=itmc
+AutoUpdate=registry
+
+# Exponera enbart mot localhost (sätt Caddy/Nginx framför för TLS)
+PublishPort=127.0.0.1:8080:8080
+
+# Mappa nuvarande rootless-användare så filrättigheter på /data stämmer
+UserNS=keep-id:uid=65532,gid=65532
+
+# Konfiguration (read-only) och persistent SQLite WAL-katalog
+Volume=%h/.config/itmc/server.toml:/config/server.toml:ro,Z
+Volume=%h/.local/share/itmc/data:/data:Z
+
+# Härdning
+ReadOnly=true
+NoNewPrivileges=true
+DropCapability=ALL
+
+[Service]
+Restart=always
+RestartSec=5
+TimeoutStartSec=30
+
+[Install]
+WantedBy=default.target
+```
+
+3. Ladda om systemd för din användare och starta tjänsten:
+
+```bash
+systemctl --user daemon-reload
+systemctl --user enable --now itmc.service
+# (Valfritt) Låt rootless-tjänster köra vidare även när du inte är inloggad via SSH:
+loginctl enable-linger "$USER"
+```
+
+4. Peka din reverse proxy (t.ex. Caddy) för `itmc.se` mot `127.0.0.1:8080` — Caddy proxar både HTTPS och WebSocket (`/ws/server`) automatiskt.
+
+5. Besök `https://itmc.se` för att registrera din första FIDO2-säkerhetsnyckel, följ den inbyggda guiden under **Discord** i adminpanelen, och skapa därefter server-tokens under **MC-servrar** för dina Fabric/NeoForge-instanser.
