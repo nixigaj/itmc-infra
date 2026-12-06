@@ -41,6 +41,7 @@ import {
   type UserProfile,
 } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
+import { updateCachedHomeHtml } from "@/lib/initialData";
 import { performWebAuthnRegistration } from "@/lib/webauthn";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -516,6 +517,7 @@ export function AdminDashboardPage({ onLogout }: AdminDashboardPageProps) {
         body: JSON.stringify({ markdown: homeMarkdown }),
       });
       setHomePreviewHtml(res.html);
+      updateCachedHomeHtml(res.html);
       toast.success("Startsidan har sparats!");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Kunde inte spara");

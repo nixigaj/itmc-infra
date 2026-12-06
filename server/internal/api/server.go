@@ -196,9 +196,25 @@ func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "index.html missing", http.StatusInternalServerError)
 		return
 	}
+
+	htmlStr := string(data)
+	if strings.Contains(htmlStr, "__ITMC_INITIAL_DATA__") {
+		payload := map[string]any{
+			"home_html": s.md.Render(s.store.GetHomeMarkdown()),
+		}
+		if boot, err := s.buildBootstrap(r); err == nil {
+			payload["bootstrap"] = boot
+		}
+		// json.Marshal escapes '<', '>', '&' by default, making it safe inside <script type="application/json">.
+		if encoded, err := json.Marshal(payload); err == nil {
+			htmlStr = strings.Replace(htmlStr, "__ITMC_INITIAL_DATA__", string(encoded), 1)
+		}
+	}
+
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(data)
+	_, _ = w.Write([]byte(htmlStr))
 }
 
 // Middleware & Session Helpers

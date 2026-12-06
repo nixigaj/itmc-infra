@@ -39,20 +39,18 @@ podman push ghcr.io/nixigaj/itmc-infra:latest
 
 *(Alternativt kör `make container-push` för manuell push.)*
 
-## Släppa ny version (Git-tag → GHCR)
+## Släppa ny version (Git-tag → GHCR + Mod-release)
 
 GitHub Actions (`.github/workflows/container.yml`) bygger och publicerar `ghcr.io/nixigaj/itmc-infra` (`linux/amd64` + `linux/arm64`) **enbart** när en ny versionstagg pushas.
 
-```bash
-# 1. Uppdatera VERSION-filen (används vid lokala byggen)
-echo "0.3.0" > VERSION
+Kör release-skriptet (committa dina kodändringar först):
 
-# 2. Committa, tagga och pusha taggen för att trigga GHCR-bygget
-git add -A
-git commit -m "Release 0.3.0"
-git tag 0.3.0
-git push && git push origin 0.3.0
+```bash
+./scripts/release.sh 0.3.0
+# eller: make release V=0.3.0
 ```
+
+Skriptet uppdaterar `VERSION` och alla versionsfiler, gör en release-commit, skapar + pushar taggen (vilket triggar GHCR-bygget), bygger alla 4 Minecraft-moddarna (`1.21.1` & `26.3`, Fabric & NeoForge) och skapar en GitHub Release med JAR-filerna via `gh`.
 
 När GitHub Actions-bygget är klart, uppdatera containern på servern:
 

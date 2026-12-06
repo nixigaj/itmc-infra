@@ -16,11 +16,10 @@ import (
 	"itmc.se/server/internal/ntfy"
 )
 
-func (s *Server) handleBootstrap(w http.ResponseWriter, r *http.Request) {
+func (s *Server) buildBootstrap(r *http.Request) (map[string]any, error) {
 	setupReq, err := s.isSetupRequired()
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Kunde inte läsa systemstatus")
-		return
+		return nil, err
 	}
 
 	dcfg, _ := s.store.GetDiscordConfig()
@@ -41,7 +40,7 @@ func (s *Server) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{
+	return map[string]any{
 		"setup_required":     setupReq,
 		"discord_configured": discordReady,
 		"admin_logged_in":    adminLoggedIn,
@@ -49,7 +48,16 @@ func (s *Server) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 		"public_url":         s.cfg.PublicURL,
 		"rp_id":              s.cfg.RPID,
 		"max_guests":         s.store.GetMaxGuestsPerUser(),
-	})
+	}, nil
+}
+
+func (s *Server) handleBootstrap(w http.ResponseWriter, r *http.Request) {
+	boot, err := s.buildBootstrap(r)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Kunde inte läsa systemstatus")
+		return
+	}
+	writeJSON(w, http.StatusOK, boot)
 }
 
 // Discord OAuth2 flow

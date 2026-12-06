@@ -1,4 +1,4 @@
-.PHONY: all web server server-amd64 server-arm64 container container-push mods mod-1.21.1 mod-26.3 test clean
+.PHONY: all web server server-amd64 server-arm64 container container-push mods mod-1.21.1 mod-26.3 release test clean
 
 VERSION ?= $(shell tr -d '[:space:]' < VERSION)
 IMAGE ?= ghcr.io/nixigaj/itmc-infra:latest
@@ -52,6 +52,10 @@ mod-26.3:
 	cp mod/mc-26.3/neoforge/build/libs/itmc-whitelist-$(VERSION)+mc26.3-neoforge.jar dist/mods/
 
 mods: mod-1.21.1 mod-26.3
+
+release:
+	@if [ -z "$(V)" ]; then echo "Usage: make release V=0.3.0"; exit 1; fi
+	bash scripts/release.sh "$(V)"
 
 clean:
 	rm -rf dist

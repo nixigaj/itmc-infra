@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Loader2, LogIn, Shield, User } from "lucide-react";
 import { apiFetch, type BootstrapInfo } from "@/lib/api";
+import { getInitialData } from "@/lib/initialData";
 import { Layout } from "@/components/Layout";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { Badge } from "@/components/ui/badge";
@@ -13,9 +14,12 @@ import { SetupPage } from "@/pages/SetupPage";
 import { UserPortalPage } from "@/pages/UserPortalPage";
 
 function AppShell() {
+  const initialBootstrap = getInitialData()?.bootstrap ?? null;
   const [path, setPath] = useState(() => window.location.pathname);
-  const [bootstrap, setBootstrap] = useState<BootstrapInfo | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [bootstrap, setBootstrap] = useState<BootstrapInfo | null>(
+    initialBootstrap
+  );
+  const [loading, setLoading] = useState(initialBootstrap === null);
 
   const navigate = useCallback((nextPath: string) => {
     if (window.location.pathname !== nextPath) {
