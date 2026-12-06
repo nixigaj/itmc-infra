@@ -1,8 +1,10 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
@@ -11,6 +13,7 @@ import (
 	"itmc.se/server/internal/db"
 	"itmc.se/server/internal/discord"
 	"itmc.se/server/internal/mojang"
+	"itmc.se/server/internal/ntfy"
 )
 
 func (s *Server) handleBootstrap(w http.ResponseWriter, r *http.Request) {
@@ -320,7 +323,60 @@ func (s *Server) handleAddGuest(w http.ResponseWriter, r *http.Request, user *db
 	}
 	_ = s.store.AddAudit("user", user.DiscordID, actorName, "ADD_GUEST", guest.MCUUID, guest.MCUsername, fmt.Sprintf("%s (%s)", guest.Programme, alumniText))
 
+	// Send async ntfy push notification if enabled
+	s.notifyGuestGrantedAsync(user, guest)
+
 	writeJSON(w, http.StatusCreated, map[string]any{"guest": guest})
+}
+
+func (s *Server) notifyGuestGrantedAsync(sponsor *db.User, guest *db.Guest) {
+	ncfg, err := s.store.GetNtfyConfig()
+	if err != nil || ncfg == nil || !ncfg.Enabled || strings.TrimSpace(ncfg.Topic) == "" {
+		return
+	}
+
+	sponsorName := sponsor.DiscordGlobalName
+	if sponsorName == "" {
+		sponsorName = sponsor.DiscordUsername
+	}
+	statusText := "Nuvarande student/doktorand/forskare"
+	if guest.IsAlumni {
+		statusText = "Alumn"
+	}
+
+	title := fmt.Sprintf("Ny gäst på ITMC: %s", guest.MCUsername)
+	body := fmt.Sprintf(
+		"Gäst: %s (%s)\nProgram: %s (%s)\nVärd (IT): %s (@%s)\nFörsäkran godkänd: %s",
+		guest.MCUsername,
+		guest.MCUUID,
+		guest.Programme,
+		statusText,
+		sponsorName,
+		sponsor.DiscordUsername,
+		guest.PledgeAcceptedAt.Local().Format("2006-01-02 15:04:05"),
+	)
+
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		err := s.ntfy.Send(
+			ctx,
+			&ntfy.Config{
+				Enabled:   ncfg.Enabled,
+				ServerURL: ncfg.ServerURL,
+				Topic:     ncfg.Topic,
+				Token:     ncfg.Token,
+				Priority:  ncfg.Priority,
+			},
+			title,
+			body,
+			"bust_in_silhouette,video_game",
+			s.cfg.PublicURL+"/admin",
+		)
+		if err != nil {
+			log.Printf("ntfy guest notification failed: %v", err)
+		}
+	}()
 }
 
 func (s *Server) handleDeleteGuest(w http.ResponseWriter, r *http.Request, user *db.User) {

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
   Activity,
+  Bell,
   BookOpen,
   CheckCircle2,
   Copy,
@@ -12,6 +13,7 @@ import {
   RotateCw,
   ScrollText,
   Search,
+  Send,
   Server,
   Settings2,
   Shield,
@@ -55,6 +57,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
+import { Switch } from "@/components/ui/switch";
 import {
   Table,
   TableBody,
@@ -131,6 +134,19 @@ export function AdminDashboardPage({ onLogout }: AdminDashboardPageProps) {
   const [newKeyLabel, setNewKeyLabel] = useState("");
   const [addingKey, setAddingKey] = useState(false);
 
+  // ntfy notifications form & test state
+  const [ntfyEnabled, setNtfyEnabled] = useState(false);
+  const [ntfyServerUrl, setNtfyServerUrl] = useState("https://ntfy.sh");
+  const [ntfyTopic, setNtfyTopic] = useState("");
+  const [ntfyToken, setNtfyToken] = useState("");
+  const [ntfyPriority, setNtfyPriority] = useState("3");
+  const [savingNtfy, setSavingNtfy] = useState(false);
+  const [testingNtfy, setTestingNtfy] = useState(false);
+  const [ntfyTestResult, setNtfyTestResult] = useState<{
+    ok: boolean;
+    error?: string;
+  } | null>(null);
+
   const loadAll = useCallback(async () => {
     try {
       const [ov, st, srvs, pks, pls, aud] = await Promise.all([
@@ -150,6 +166,12 @@ export function AdminDashboardPage({ onLogout }: AdminDashboardPageProps) {
       setClientId(st.discord.client_id || "");
       setMaxGuestsInput(String(st.max_guests_per_user));
       setKickMsgInput(st.kick_message || "");
+      if (st.ntfy) {
+        setNtfyEnabled(st.ntfy.enabled);
+        setNtfyServerUrl(st.ntfy.server_url || "https://ntfy.sh");
+        setNtfyTopic(st.ntfy.topic || "");
+        setNtfyPriority(st.ntfy.priority || "3");
+      }
       setServers(srvs.servers);
       setWsPublicUrl(srvs.ws_public_url);
       setPasskeys(pks.passkeys);
@@ -409,6 +431,56 @@ export function AdminDashboardPage({ onLogout }: AdminDashboardPageProps) {
     }
   };
 
+  // ntfy handlers
+  const handleSaveNtfy = async (e: React.FormEvent, clearToken = false) => {
+    e.preventDefault();
+    setSavingNtfy(true);
+    setNtfyTestResult(null);
+    try {
+      await apiFetch("/api/admin/settings/ntfy", {
+        method: "PUT",
+        body: JSON.stringify({
+          enabled: ntfyEnabled,
+          server_url: ntfyServerUrl.trim() || "https://ntfy.sh",
+          topic: ntfyTopic.trim(),
+          token: ntfyToken.trim() ? ntfyToken.trim() : null,
+          clear_token: clearToken,
+          priority: ntfyPriority,
+        }),
+      });
+      setNtfyToken("");
+      toast.success(
+        clearToken
+          ? "ntfy-token borttagen"
+          : "ntfy-inställningar sparade"
+      );
+      void loadAll();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Kunde inte spara");
+    } finally {
+      setSavingNtfy(false);
+    }
+  };
+
+  const handleTestNtfy = async () => {
+    setTestingNtfy(true);
+    setNtfyTestResult(null);
+    try {
+      const res = await apiFetch<{ ok: boolean; error?: string }>(
+        "/api/admin/ntfy/test",
+        { method: "POST" }
+      );
+      setNtfyTestResult(res);
+      if (res.ok) {
+        toast.success("Testnotis skickad till ntfy!");
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Testnotis misslyckades");
+    } finally {
+      setTestingNtfy(false);
+    }
+  };
+
   // Passkey handlers
   const handleAddPasskey = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -615,6 +687,10 @@ export function AdminDashboardPage({ onLogout }: AdminDashboardPageProps) {
           <TabsTrigger value="servers" className="gap-1.5">
             <Server className="size-4" />
             MC-servrar
+          </TabsTrigger>
+          <TabsTrigger value="ntfy" className="gap-1.5">
+            <Bell className="size-4" />
+            Notiser (ntfy)
           </TabsTrigger>
           <TabsTrigger value="passkeys" className="gap-1.5">
             <KeyRound className="size-4" />
@@ -1325,6 +1401,165 @@ export function AdminDashboardPage({ onLogout }: AdminDashboardPageProps) {
               ))
             )}
           </div>
+        </TabsContent>
+
+        {/* NTFY NOTIFICATIONS TAB */}
+        <TabsContent value="ntfy" className="space-y-6">
+          <Card>
+            <CardHeader>
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <Bell className="size-4 text-primary" />
+                    ntfy-notiser vid nya gästinbjudningar
+                  </CardTitle>
+                  <CardDescription>
+                    Koppla en egen ntfy-instans (eller{" "}
+                    <code className="font-mono">https://ntfy.sh</code>) för att
+                    få en pushnotis så fort en IT-medlem lägger till en ny gäst.
+                  </CardDescription>
+                </div>
+                <Badge variant={ntfyEnabled ? "default" : "secondary"}>
+                  {ntfyEnabled ? "Aktiv" : "Inaktiv"}
+                </Badge>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              <form
+                onSubmit={(e) => void handleSaveNtfy(e, false)}
+                className="space-y-4 max-w-lg"
+              >
+                <div className="flex items-center justify-between rounded-lg border p-3.5">
+                  <div className="space-y-0.5">
+                    <Label htmlFor="ntfy-enabled">
+                      Aktivera gästnotiser
+                    </Label>
+                    <p className="text-xs text-muted-foreground">
+                      Skickar gästens MC-namn, program, alumnstatus och värd.
+                    </p>
+                  </div>
+                  <Switch
+                    id="ntfy-enabled"
+                    checked={ntfyEnabled}
+                    onCheckedChange={setNtfyEnabled}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="ntfy-url">ntfy Server-URL</Label>
+                  <Input
+                    id="ntfy-url"
+                    type="url"
+                    value={ntfyServerUrl}
+                    onChange={(e) => setNtfyServerUrl(e.target.value)}
+                    placeholder="https://ntfy.sh"
+                    required
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="ntfy-topic">Topic</Label>
+                  <Input
+                    id="ntfy-topic"
+                    value={ntfyTopic}
+                    onChange={(e) => setNtfyTopic(e.target.value)}
+                    placeholder="t.ex. itmc-gaster"
+                    required={ntfyEnabled}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="ntfy-token">
+                      Access Token (valfritt)
+                    </Label>
+                    {settings?.ntfy?.token_set && (
+                      <div className="flex items-center gap-2">
+                        <Badge variant="secondary">Sparad</Badge>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-6 px-2 text-xs text-destructive hover:text-destructive"
+                          disabled={savingNtfy}
+                          onClick={(e) => void handleSaveNtfy(e, true)}
+                        >
+                          Rensa token
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                  <Input
+                    id="ntfy-token"
+                    type="password"
+                    value={ntfyToken}
+                    onChange={(e) => setNtfyToken(e.target.value)}
+                    placeholder={
+                      settings?.ntfy?.token_set
+                        ? "Lämna tomt för att behålla nuvarande token"
+                        : "tk_... (lämna tomt för öppet topic)"
+                    }
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="ntfy-priority">Prioritet</Label>
+                  <select
+                    id="ntfy-priority"
+                    value={ntfyPriority}
+                    onChange={(e) => setNtfyPriority(e.target.value)}
+                    className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  >
+                    <option value="1">1 — Lägsta</option>
+                    <option value="2">2 — Låg</option>
+                    <option value="3">3 — Normal (standard)</option>
+                    <option value="4">4 — Hög</option>
+                    <option value="5">5 — Max / brådskande</option>
+                  </select>
+                </div>
+
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <Button type="submit" disabled={savingNtfy}>
+                    {savingNtfy && (
+                      <Loader2 className="mr-2 size-4 animate-spin" />
+                    )}
+                    Spara inställningar
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={testingNtfy || !ntfyTopic.trim()}
+                    onClick={() => void handleTestNtfy()}
+                  >
+                    {testingNtfy ? (
+                      <Loader2 className="mr-2 size-4 animate-spin" />
+                    ) : (
+                      <Send className="mr-2 size-4" />
+                    )}
+                    Skicka testnotis
+                  </Button>
+                </div>
+              </form>
+
+              {ntfyTestResult && (
+                <Alert
+                  variant={ntfyTestResult.ok ? "default" : "destructive"}
+                  className="max-w-lg"
+                >
+                  <AlertTitle>
+                    {ntfyTestResult.ok
+                      ? "Testnotis skickad!"
+                      : "Kunde inte skicka testnotis"}
+                  </AlertTitle>
+                  <AlertDescription>
+                    {ntfyTestResult.ok
+                      ? `Meddelandet levererades till ${ntfyServerUrl}/${ntfyTopic}.`
+                      : ntfyTestResult.error}
+                  </AlertDescription>
+                </Alert>
+              )}
+            </CardContent>
+          </Card>
         </TabsContent>
 
         {/* PASSKEYS TAB */}

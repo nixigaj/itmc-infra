@@ -92,6 +92,14 @@ export interface DiscordGuild {
   added_at: string;
 }
 
+export interface NtfyConfig {
+  enabled: boolean;
+  server_url: string;
+  topic: string;
+  token_set: boolean;
+  priority: string;
+}
+
 export interface AdminSettingsResponse {
   discord: {
     client_id: string;
@@ -99,6 +107,7 @@ export interface AdminSettingsResponse {
     bot_token_set: boolean;
   };
   guilds: DiscordGuild[];
+  ntfy: NtfyConfig;
   discord_redirect_uri: string;
   ws_public_url: string;
   public_url: string;

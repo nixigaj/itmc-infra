@@ -29,4 +29,10 @@ public interface PlatformBridge {
      * Return UUIDs of all currently online players. Always called on the Minecraft server main thread.
      */
     Collection<UUID> getOnlinePlayerUUIDs();
+
+    /**
+     * Returns true if an online player is locally allowed via ops.json or vanilla whitelist.json.
+     * Always called on the Minecraft server main thread.
+     */
+    boolean isBypassed(UUID uuid, boolean allowOps, boolean allowVanillaWhitelist);
 }

@@ -6,13 +6,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
 )
 
-const apiBase = "https://discord.com/api/v10"
+const (
+	apiBase   = "https://discord.com/api/v10"
+	userAgent = "DiscordBot (https://itmc.se, 1.0)"
+)
 
 var (
 	ErrNotInGuild   = errors.New("user is not a member of any configured discord server")
@@ -167,7 +171,7 @@ func (c *Client) GetGuildInfo(ctx context.Context, botToken, guildID string) (*G
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bot "+botToken)
-	req.Header.Set("User-Agent", "itmc.se/1.0")
+	req.Header.Set("User-Agent", userAgent)
 
 	resp, err := c.http.Do(req)
 	if err != nil {
@@ -176,13 +180,18 @@ func (c *Client) GetGuildInfo(ctx context.Context, botToken, guildID string) (*G
 	defer resp.Body.Close()
 
 	if resp.StatusCode == http.StatusUnauthorized {
+		log.Printf("discord GET %s -> HTTP 401 Unauthorized", endpoint)
 		return nil, ErrUnauthorized
 	}
 	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusNotFound {
-		return nil, fmt.Errorf("boten har inte åtkomst till servern (HTTP %d)", resp.StatusCode)
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		log.Printf("discord GET %s -> HTTP %d: %s", endpoint, resp.StatusCode, strings.TrimSpace(string(body)))
+		return nil, fmt.Errorf("boten har inte åtkomst till servern (HTTP %d): %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("discord API svarade med HTTP %d", resp.StatusCode)
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		log.Printf("discord GET %s -> HTTP %d: %s", endpoint, resp.StatusCode, strings.TrimSpace(string(body)))
+		return nil, fmt.Errorf("discord API svarade med HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 	var g GuildInfo
 	if err := json.NewDecoder(resp.Body).Decode(&g); err != nil {
@@ -198,10 +207,11 @@ func (c *Client) IsGuildMember(ctx context.Context, botToken, guildID, userID st
 		return false, err
 	}
 	req.Header.Set("Authorization", "Bot "+botToken)
-	req.Header.Set("User-Agent", "itmc.se/1.0")
+	req.Header.Set("User-Agent", userAgent)
 
 	resp, err := c.http.Do(req)
 	if err != nil {
+		log.Printf("discord GET %s error: %v", endpoint, err)
 		return false, err
 	}
 	defer resp.Body.Close()
@@ -212,10 +222,15 @@ func (c *Client) IsGuildMember(ctx context.Context, botToken, guildID, userID st
 	case http.StatusNotFound:
 		return false, nil
 	case http.StatusUnauthorized:
+		log.Printf("discord GET %s -> HTTP 401 Unauthorized", endpoint)
 		return false, ErrUnauthorized
 	case http.StatusForbidden:
-		return false, fmt.Errorf("boten saknar behörighet i server %s (HTTP 403)", guildID)
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		log.Printf("discord GET %s -> HTTP 403: %s", endpoint, strings.TrimSpace(string(body)))
+		return false, fmt.Errorf("boten saknar behörighet i server %s (HTTP 403): %s", guildID, strings.TrimSpace(string(body)))
 	default:
-		return false, fmt.Errorf("discord API svarade med HTTP %d", resp.StatusCode)
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		log.Printf("discord GET %s -> HTTP %d: %s", endpoint, resp.StatusCode, strings.TrimSpace(string(body)))
+		return false, fmt.Errorf("discord API svarade med HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 }

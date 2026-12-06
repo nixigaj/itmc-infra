@@ -17,6 +17,7 @@ import (
 	"itmc.se/server/internal/db"
 	"itmc.se/server/internal/discord"
 	"itmc.se/server/internal/mojang"
+	"itmc.se/server/internal/ntfy"
 	"itmc.se/server/internal/version"
 	"itmc.se/server/internal/webembed"
 	"itmc.se/server/internal/ws"
@@ -37,6 +38,7 @@ type Server struct {
 	wa       *auth.WebAuthnManager
 	discord  *discord.Client
 	mojang   *mojang.Client
+	ntfy     *ntfy.Client
 	hub      *ws.Hub
 	mux      *http.ServeMux
 	staticFS fs.FS
@@ -56,6 +58,7 @@ func NewServer(cfg *config.Config, store *db.Store, wa *auth.WebAuthnManager, hu
 		wa:              wa,
 		discord:         discord.NewClient(),
 		mojang:          mojang.NewClient(),
+		ntfy:            ntfy.NewClient(),
 		hub:             hub,
 		mux:             http.NewServeMux(),
 		staticFS:        staticFS,
@@ -107,6 +110,8 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/admin/settings", s.requireAdmin(s.handleAdminGetSettings))
 	s.mux.HandleFunc("PUT /api/admin/settings/general", s.requireAdmin(s.handleAdminSaveGeneralSettings))
 	s.mux.HandleFunc("PUT /api/admin/settings/discord", s.requireAdmin(s.handleAdminSaveDiscordConfig))
+	s.mux.HandleFunc("PUT /api/admin/settings/ntfy", s.requireAdmin(s.handleAdminSaveNtfyConfig))
+	s.mux.HandleFunc("POST /api/admin/ntfy/test", s.requireAdmin(s.handleAdminTestNtfy))
 
 	// Admin Discord Guilds & Test Tools
 	s.mux.HandleFunc("POST /api/admin/discord/guilds", s.requireAdmin(s.handleAdminAddGuild))
@@ -298,6 +303,9 @@ func writeJSON(w http.ResponseWriter, status int, payload any) {
 }
 
 func writeError(w http.ResponseWriter, status int, msg string) {
+	if status >= 400 {
+		log.Printf("API error HTTP %d: %s", status, msg)
+	}
 	writeJSON(w, status, map[string]string{"error": msg})
 }
 

@@ -22,7 +22,7 @@ RUN go mod download
 COPY server/ ./
 COPY --from=web-builder /src/server/internal/webembed/dist ./internal/webembed/dist
 
-ARG VERSION=0.1.0
+ARG VERSION=0.2.0
 
 RUN CGO_ENABLED=1 \
     go build \

@@ -12,5 +12,9 @@ reconnect_max_seconds = 60
 # Lokal cachefil i config-mappen om itmc.se tillfälligt inte kan nås vid uppstart
 fallback_cache_file = "itmc-whitelist-cache.json"
 
+# Tillåt lokala undantag via ops.json och whitelist.json (behåll white-list=false i server.properties)
+allow_ops = true
+allow_vanilla_whitelist = true
+
 # Standardmeddelande innan första synken från itmc.se mottagits
 kick_message_default = "Du är inte vitlistad på den här servern. Registrera dig på itmc.se"

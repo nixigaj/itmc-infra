@@ -13,11 +13,17 @@ import (
 )
 
 const (
-	SettingDiscordClientID     = "discord_client_id"
-	SettingDiscordClientSecret = "discord_client_secret"
-	SettingDiscordBotToken     = "discord_bot_token"
-	SettingMaxGuestsPerUser    = "max_guests_per_user"
+	SettingDiscordClientID      = "discord_client_id"
+	SettingDiscordClientSecret  = "discord_client_secret"
+	SettingDiscordBotToken      = "discord_bot_token"
+	SettingMaxGuestsPerUser     = "max_guests_per_user"
 	SettingKickMessageNotListed = "kick_message_not_listed"
+
+	SettingNtfyEnabled   = "ntfy_enabled"
+	SettingNtfyServerURL = "ntfy_server_url"
+	SettingNtfyTopic     = "ntfy_topic"
+	SettingNtfyToken     = "ntfy_token"
+	SettingNtfyPriority  = "ntfy_priority"
 )
 
 const (
@@ -103,6 +109,85 @@ func (s *Store) SaveDiscordConfig(clientID, clientSecret, botToken string, updat
 	}
 	if updateBot {
 		if err := s.SetSetting(SettingDiscordBotToken, strings.TrimSpace(botToken)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type NtfyConfig struct {
+	Enabled   bool   `json:"enabled"`
+	ServerURL string `json:"server_url"`
+	Topic     string `json:"topic"`
+	TokenSet  bool   `json:"token_set"`
+	Token     string `json:"-"`
+	Priority  string `json:"priority"`
+}
+
+func (s *Store) GetNtfyConfig() (*NtfyConfig, error) {
+	enabledStr, err := s.GetSetting(SettingNtfyEnabled)
+	if err != nil {
+		return nil, err
+	}
+	serverURL, err := s.GetSetting(SettingNtfyServerURL)
+	if err != nil {
+		return nil, err
+	}
+	topic, err := s.GetSetting(SettingNtfyTopic)
+	if err != nil {
+		return nil, err
+	}
+	token, err := s.GetSetting(SettingNtfyToken)
+	if err != nil {
+		return nil, err
+	}
+	priority, err := s.GetSetting(SettingNtfyPriority)
+	if err != nil {
+		return nil, err
+	}
+	if serverURL == "" {
+		serverURL = "https://ntfy.sh"
+	}
+	if priority == "" {
+		priority = "3"
+	}
+	return &NtfyConfig{
+		Enabled:   enabledStr == "true",
+		ServerURL: serverURL,
+		Topic:     topic,
+		Token:     token,
+		TokenSet:  token != "",
+		Priority:  priority,
+	}, nil
+}
+
+func (s *Store) SaveNtfyConfig(enabled bool, serverURL, topic, token, priority string, updateToken, clearToken bool) error {
+	enVal := "false"
+	if enabled {
+		enVal = "true"
+	}
+	if err := s.SetSetting(SettingNtfyEnabled, enVal); err != nil {
+		return err
+	}
+	if err := s.SetSetting(SettingNtfyServerURL, strings.TrimRight(strings.TrimSpace(serverURL), "/")); err != nil {
+		return err
+	}
+	if err := s.SetSetting(SettingNtfyTopic, strings.Trim(strings.TrimSpace(topic), "/")); err != nil {
+		return err
+	}
+	prio := strings.TrimSpace(priority)
+	if prio == "" {
+		prio = "3"
+	}
+	if err := s.SetSetting(SettingNtfyPriority, prio); err != nil {
+		return err
+	}
+	if clearToken {
+		if err := s.SetSetting(SettingNtfyToken, ""); err != nil {
+			return err
+		}
+	} else if updateToken {
+		if err := s.SetSetting(SettingNtfyToken, strings.TrimSpace(token)); err != nil {
 			return err
 		}
 	}

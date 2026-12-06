@@ -16,6 +16,8 @@ public final class ItmcConfig {
     public int reconnectMaxSeconds = 60;
     public String fallbackCacheFile = "itmc-whitelist-cache.json";
     public String kickMessageDefault = "Du är inte vitlistad på den här servern. Registrera dig på itmc.se";
+    public boolean allowOps = true;
+    public boolean allowVanillaWhitelist = true;
 
     private static final String DEFAULT_TOML = """
             # ITMC Whitelist Mod Configuration
@@ -30,6 +32,10 @@ public final class ItmcConfig {
 
             # Lokal cachefil i config-mappen om itmc.se tillfälligt inte kan nås vid uppstart
             fallback_cache_file = "itmc-whitelist-cache.json"
+
+            # Tillåt lokala undantag via ops.json och whitelist.json (behåll white-list=false i server.properties)
+            allow_ops = true
+            allow_vanilla_whitelist = true
 
             # Standardmeddelande innan första synken från itmc.se mottagits
             kick_message_default = "Du är inte vitlistad på den här servern. Registrera dig på itmc.se"
@@ -64,6 +70,8 @@ public final class ItmcConfig {
                 case "kick_message_default" -> cfg.kickMessageDefault = unquote(val);
                 case "reconnect_initial_seconds" -> cfg.reconnectInitialSeconds = parseInt(val, cfg.reconnectInitialSeconds);
                 case "reconnect_max_seconds" -> cfg.reconnectMaxSeconds = parseInt(val, cfg.reconnectMaxSeconds);
+                case "allow_ops" -> cfg.allowOps = parseBool(val, cfg.allowOps);
+                case "allow_vanilla_whitelist" -> cfg.allowVanillaWhitelist = parseBool(val, cfg.allowVanillaWhitelist);
                 default -> {
                     // ignore unknown keys
                 }
@@ -118,5 +126,12 @@ public final class ItmcConfig {
         } catch (NumberFormatException e) {
             return fallback;
         }
+    }
+
+    private static boolean parseBool(String val, boolean fallback) {
+        String lower = val.trim().toLowerCase();
+        if ("true".equals(lower)) return true;
+        if ("false".equals(lower)) return false;
+        return fallback;
     }
 }

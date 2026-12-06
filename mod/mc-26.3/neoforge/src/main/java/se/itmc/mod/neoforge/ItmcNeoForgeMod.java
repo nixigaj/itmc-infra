@@ -67,7 +67,7 @@ public final class ItmcNeoForgeMod {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
 
         UUID uuid = player.getUUID();
-        if (!s.isAllowed(uuid)) {
+        if (!s.isAllowed(uuid) && !isLocalBypass(srv, player, s.allowOps(), s.allowVanillaWhitelist())) {
             player.connection.disconnect(Component.literal(s.getKickMessage()));
             return;
         }
@@ -118,5 +118,21 @@ public final class ItmcNeoForgeMod {
                     .map(ServerPlayer::getUUID)
                     .toList();
         }
+
+        @Override
+        public boolean isBypassed(UUID uuid, boolean allowOps, boolean allowVanillaWhitelist) {
+            MinecraftServer srv = server;
+            if (srv == null || (!allowOps && !allowVanillaWhitelist)) return false;
+            ServerPlayer player = srv.getPlayerList().getPlayer(uuid);
+            if (player == null) return false;
+            return isLocalBypass(srv, player, allowOps, allowVanillaWhitelist);
+        }
+    }
+
+    private static boolean isLocalBypass(MinecraftServer srv, ServerPlayer player, boolean allowOps, boolean allowVanillaWhitelist) {
+        var nameAndId = player.nameAndId();
+        if (allowOps && srv.getPlayerList().isOp(nameAndId)) return true;
+        if (allowVanillaWhitelist && srv.getPlayerList().getWhiteList().isWhiteListed(nameAndId)) return true;
+        return false;
     }
 }

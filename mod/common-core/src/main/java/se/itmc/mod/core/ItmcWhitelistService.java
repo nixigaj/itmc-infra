@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,16 +25,22 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Core WebSocket whitelist client shared across Fabric and NeoForge (MC 1.21.1 and 26.3).
+ * Hardened for reverse proxies and Cloudflare Tunnel (cloudflared) with bidirectional
+ * keepalive pings, stale-socket detection, and deduplicated jittered reconnects.
  */
 public final class ItmcWhitelistService {
     private static final Gson GSON = new GsonBuilder().create();
+    private static final long KEEPALIVE_INTERVAL_SECONDS = 25;
+    private static final long STALE_CONNECTION_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(75);
 
     private final Path configDir;
     private final PlatformBridge bridge;
@@ -44,7 +51,9 @@ public final class ItmcWhitelistService {
     private final AtomicReference<String> kickMessage = new AtomicReference<>();
     private final AtomicReference<WebSocket> activeSocket = new AtomicReference<>();
     private final AtomicBoolean running = new AtomicBoolean(false);
+    private final AtomicBoolean reconnectScheduled = new AtomicBoolean(false);
     private final AtomicInteger reconnectDelaySeconds = new AtomicInteger(3);
+    private final AtomicLong lastActivityNanos = new AtomicLong(System.nanoTime());
 
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "itmc-ws-client");
@@ -75,6 +84,12 @@ public final class ItmcWhitelistService {
             return;
         }
         bridge.logInfo("ITMC v" + bridge.modVersion() + ": Ansluter till " + config.serverUrl + " (" + bridge.loaderName() + " " + bridge.minecraftVersion() + ")");
+        scheduler.scheduleAtFixedRate(
+                this::keepaliveWatchdog,
+                KEEPALIVE_INTERVAL_SECONDS,
+                KEEPALIVE_INTERVAL_SECONDS,
+                TimeUnit.SECONDS
+        );
         scheduler.execute(this::connectNow);
     }
 
@@ -92,7 +107,16 @@ public final class ItmcWhitelistService {
     }
 
     public boolean isAllowed(UUID uuid) {
-        return uuid != null && allowedUUIDs.contains(uuid);
+        if (uuid == null) return false;
+        return allowedUUIDs.contains(uuid) || bridge.isBypassed(uuid, config.allowOps, config.allowVanillaWhitelist);
+    }
+
+    public boolean allowOps() {
+        return config.allowOps;
+    }
+
+    public boolean allowVanillaWhitelist() {
+        return config.allowVanillaWhitelist;
     }
 
     public String getKickMessage() {
@@ -143,7 +167,39 @@ public final class ItmcWhitelistService {
         }
     }
 
+    private void keepaliveWatchdog() {
+        if (!running.get()) {
+            return;
+        }
+        WebSocket ws = activeSocket.get();
+        if (ws == null) {
+            return;
+        }
+
+        long idleNanos = System.nanoTime() - lastActivityNanos.get();
+        if (idleNanos > STALE_CONNECTION_TIMEOUT_NANOS) {
+            bridge.logWarn("ITMC: Inget svar från vitlisteservern på >75s (halvöppen anslutning), återansluter...");
+            if (activeSocket.compareAndSet(ws, null)) {
+                ws.abort();
+                scheduleReconnect();
+            }
+            return;
+        }
+
+        if (!ws.isOutputClosed()) {
+            ws.sendPing(ByteBuffer.wrap("itmc".getBytes(StandardCharsets.UTF_8)))
+                    .whenComplete((ignored, err) -> {
+                        if (err != null && activeSocket.compareAndSet(ws, null)) {
+                            bridge.logWarn("ITMC: Keepalive-ping misslyckades: " + err.getMessage());
+                            ws.abort();
+                            scheduleReconnect();
+                        }
+                    });
+        }
+    }
+
     private void connectNow() {
+        reconnectScheduled.set(false);
         if (!running.get()) {
             return;
         }
@@ -159,7 +215,11 @@ public final class ItmcWhitelistService {
                             scheduleReconnect();
                             return;
                         }
-                        activeSocket.set(ws);
+                        WebSocket previous = activeSocket.getAndSet(ws);
+                        if (previous != null && previous != ws) {
+                            previous.abort();
+                        }
+                        lastActivityNanos.set(System.nanoTime());
                         reconnectDelaySeconds.set(config.reconnectInitialSeconds);
                         bridge.logInfo("ITMC: Ansluten till vitlisteservern!");
                         sendHello();
@@ -174,12 +234,17 @@ public final class ItmcWhitelistService {
         if (!running.get()) {
             return;
         }
-        int delay = reconnectDelaySeconds.getAndUpdate(cur -> Math.min(cur * 2, config.reconnectMaxSeconds));
-        bridge.logInfo("ITMC: Försöker återansluta om " + delay + " sekunder...");
+        if (!reconnectScheduled.compareAndSet(false, true)) {
+            return;
+        }
+        int baseDelay = reconnectDelaySeconds.getAndUpdate(cur -> Math.min(cur * 2, config.reconnectMaxSeconds));
+        int jitterMs = ThreadLocalRandom.current().nextInt(0, Math.max(250, baseDelay * 250));
+        long totalDelayMs = baseDelay * 1000L + jitterMs;
+        bridge.logInfo("ITMC: Försöker återansluta om " + String.format("%.1f", totalDelayMs / 1000.0) + " sekunder...");
         try {
-            scheduler.schedule(this::connectNow, delay, TimeUnit.SECONDS);
+            scheduler.schedule(this::connectNow, totalDelayMs, TimeUnit.MILLISECONDS);
         } catch (Exception ignored) {
-            // scheduler shutting down
+            reconnectScheduled.set(false);
         }
     }
 
@@ -208,11 +273,11 @@ public final class ItmcWhitelistService {
                     saveFallbackCache();
                     bridge.logInfo("ITMC: Synkade vitlista (" + allowedUUIDs.size() + " spelare)");
 
-                    // Kick any currently online players who are no longer whitelisted
+                    // Kick any currently online players who are no longer whitelisted (respecting local ops/vanilla overrides)
                     bridge.runOnServerThread(() -> {
                         Collection<UUID> online = bridge.getOnlinePlayerUUIDs();
                         for (UUID id : online) {
-                            if (!allowedUUIDs.contains(id)) {
+                            if (!isAllowed(id)) {
                                 bridge.kickPlayer(id, getKickMessage());
                             }
                         }
@@ -233,7 +298,11 @@ public final class ItmcWhitelistService {
                         String reason = msg.has("reason") && !msg.get("reason").isJsonNull()
                                 ? msg.get("reason").getAsString()
                                 : getKickMessage();
-                        bridge.runOnServerThread(() -> bridge.kickPlayer(id, reason));
+                        bridge.runOnServerThread(() -> {
+                            if (!isAllowed(id)) {
+                                bridge.kickPlayer(id, reason);
+                            }
+                        });
                     }
                 }
                 case "PING" -> {
@@ -305,11 +374,13 @@ public final class ItmcWhitelistService {
 
         @Override
         public void onOpen(WebSocket webSocket) {
+            lastActivityNanos.set(System.nanoTime());
             webSocket.request(1);
         }
 
         @Override
         public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
+            lastActivityNanos.set(System.nanoTime());
             buffer.append(data);
             if (last) {
                 String full = buffer.toString();
@@ -321,18 +392,33 @@ public final class ItmcWhitelistService {
         }
 
         @Override
+        public CompletionStage<?> onPing(WebSocket webSocket, ByteBuffer message) {
+            lastActivityNanos.set(System.nanoTime());
+            return WebSocket.Listener.super.onPing(webSocket, message);
+        }
+
+        @Override
+        public CompletionStage<?> onPong(WebSocket webSocket, ByteBuffer message) {
+            lastActivityNanos.set(System.nanoTime());
+            webSocket.request(1);
+            return CompletableFuture.completedFuture(null);
+        }
+
+        @Override
         public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
-            activeSocket.compareAndSet(webSocket, null);
-            bridge.logWarn("ITMC: WebSocket stängdes (" + statusCode + "): " + reason);
-            scheduleReconnect();
+            if (activeSocket.compareAndSet(webSocket, null)) {
+                bridge.logWarn("ITMC: WebSocket stängdes (" + statusCode + "): " + reason);
+                scheduleReconnect();
+            }
             return CompletableFuture.completedFuture(null);
         }
 
         @Override
         public void onError(WebSocket webSocket, Throwable error) {
-            activeSocket.compareAndSet(webSocket, null);
-            bridge.logWarn("ITMC: WebSocket-fel: " + error.getMessage());
-            scheduleReconnect();
+            if (activeSocket.compareAndSet(webSocket, null)) {
+                bridge.logWarn("ITMC: WebSocket-fel: " + error.getMessage());
+                scheduleReconnect();
+            }
         }
     }
 }

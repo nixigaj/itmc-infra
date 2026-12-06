@@ -8,6 +8,7 @@ import (
 
 	"itmc.se/server/internal/db"
 	"itmc.se/server/internal/discord"
+	"itmc.se/server/internal/ntfy"
 	"itmc.se/server/internal/version"
 	"itmc.se/server/internal/ws"
 )
@@ -194,10 +195,16 @@ func (s *Server) handleAdminGetSettings(w http.ResponseWriter, r *http.Request, 
 		writeError(w, http.StatusInternalServerError, "Kunde inte hämta Discord-servrar")
 		return
 	}
+	ncfg, err := s.store.GetNtfyConfig()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Kunde inte hämta ntfy-konfiguration")
+		return
+	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"discord":              dcfg,
 		"guilds":               guilds,
+		"ntfy":                 ncfg,
 		"discord_redirect_uri": s.cfg.DiscordRedirectURI(),
 		"ws_public_url":        s.cfg.WebSocketPublicURL(),
 		"public_url":           s.cfg.PublicURL,
@@ -266,6 +273,85 @@ func (s *Server) handleAdminSaveDiscordConfig(w http.ResponseWriter, r *http.Req
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "discord": dcfg})
 }
 
+func (s *Server) handleAdminSaveNtfyConfig(w http.ResponseWriter, r *http.Request, sess *db.Session) {
+	var body struct {
+		Enabled    bool    `json:"enabled"`
+		ServerURL  string  `json:"server_url"`
+		Topic      string  `json:"topic"`
+		Token      *string `json:"token"`
+		ClearToken bool    `json:"clear_token"`
+		Priority   string  `json:"priority"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, "Ogiltig förfrågan")
+		return
+	}
+
+	serverURL := strings.TrimSpace(body.ServerURL)
+	if serverURL == "" {
+		serverURL = "https://ntfy.sh"
+	}
+	topic := strings.TrimSpace(body.Topic)
+	if body.Enabled && topic == "" {
+		writeError(w, http.StatusBadRequest, "Ange ett ntfy-topic när notiser är aktiverade")
+		return
+	}
+	prio := strings.TrimSpace(body.Priority)
+	if prio != "1" && prio != "2" && prio != "3" && prio != "4" && prio != "5" {
+		prio = "3"
+	}
+
+	updateToken := body.Token != nil && strings.TrimSpace(*body.Token) != ""
+	tokenVal := ""
+	if updateToken {
+		tokenVal = *body.Token
+	}
+
+	if err := s.store.SaveNtfyConfig(body.Enabled, serverURL, topic, tokenVal, prio, updateToken, body.ClearToken); err != nil {
+		writeError(w, http.StatusInternalServerError, "Kunde inte spara ntfy-inställningar")
+		return
+	}
+	_ = s.store.AddAudit("admin", sess.CredentialID, "Admin", "UPDATE_NTFY_CONFIG", "", topic, fmt.Sprintf("enabled=%v url=%s", body.Enabled, serverURL))
+
+	ncfg, _ := s.store.GetNtfyConfig()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "ntfy": ncfg})
+}
+
+func (s *Server) handleAdminTestNtfy(w http.ResponseWriter, r *http.Request, _ *db.Session) {
+	ncfg, err := s.store.GetNtfyConfig()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Kunde inte läsa ntfy-konfiguration")
+		return
+	}
+	if strings.TrimSpace(ncfg.Topic) == "" {
+		writeError(w, http.StatusBadRequest, "Spara ett giltigt topic innan du testar")
+		return
+	}
+
+	err = s.ntfy.Send(
+		r.Context(),
+		&ntfy.Config{
+			Enabled:   ncfg.Enabled,
+			ServerURL: ncfg.ServerURL,
+			Topic:     ncfg.Topic,
+			Token:     ncfg.Token,
+			Priority:  ncfg.Priority,
+		},
+		"ITMC Testnotis",
+		"Detta är en testnotis från ITMC adminpanelen. Nya gästinbjudningar kommer skickas hit.",
+		"white_check_mark,video_game",
+		s.cfg.PublicURL+"/admin",
+	)
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":    false,
+			"error": err.Error(),
+		})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
 // Discord Guilds & Test Tools
 
 func (s *Server) handleAdminAddGuild(w http.ResponseWriter, r *http.Request, sess *db.Session) {
@@ -278,8 +364,8 @@ func (s *Server) handleAdminAddGuild(w http.ResponseWriter, r *http.Request, ses
 		return
 	}
 	gid := strings.TrimSpace(body.GuildID)
-	if gid == "" {
-		writeError(w, http.StatusBadRequest, "Ange ett giltigt Discord Server-ID (Guild ID)")
+	if !isDiscordSnowflake(gid) {
+		writeError(w, http.StatusBadRequest, "Ogiltigt Server-ID (Guild ID): måste bestå av 17–20 siffror")
 		return
 	}
 
@@ -686,4 +772,16 @@ func (s *Server) handleAdminAuditLog(w http.ResponseWriter, r *http.Request, _ *
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"entries": entries})
+}
+
+func isDiscordSnowflake(s string) bool {
+	if len(s) < 17 || len(s) > 20 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
 }
