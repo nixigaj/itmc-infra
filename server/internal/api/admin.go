@@ -203,6 +203,7 @@ func (s *Server) handleAdminGetSettings(w http.ResponseWriter, r *http.Request, 
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"discord":              dcfg,
+		"discord_invite_url":   s.store.GetDiscordInviteURL(),
 		"guilds":               guilds,
 		"ntfy":                 ncfg,
 		"discord_redirect_uri": s.cfg.DiscordRedirectURI(),
@@ -246,6 +247,7 @@ func (s *Server) handleAdminSaveDiscordConfig(w http.ResponseWriter, r *http.Req
 		ClientID     string  `json:"client_id"`
 		ClientSecret *string `json:"client_secret"`
 		BotToken     *string `json:"bot_token"`
+		InviteURL    *string `json:"invite_url"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, http.StatusBadRequest, "Ogiltig förfrågan")
@@ -267,10 +269,20 @@ func (s *Server) handleAdminSaveDiscordConfig(w http.ResponseWriter, r *http.Req
 		writeError(w, http.StatusInternalServerError, "Kunde inte spara Discord-inställningar")
 		return
 	}
+	if body.InviteURL != nil {
+		if err := s.store.SetDiscordInviteURL(*body.InviteURL); err != nil {
+			writeError(w, http.StatusInternalServerError, "Kunde inte spara inbjudningslänk")
+			return
+		}
+	}
 	_ = s.store.AddAudit("admin", sess.CredentialID, "Admin", "UPDATE_DISCORD_CONFIG", "", "", "")
 
 	dcfg, _ := s.store.GetDiscordConfig()
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "discord": dcfg})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":                 true,
+		"discord":            dcfg,
+		"discord_invite_url": s.store.GetDiscordInviteURL(),
+	})
 }
 
 func (s *Server) handleAdminSaveNtfyConfig(w http.ResponseWriter, r *http.Request, sess *db.Session) {

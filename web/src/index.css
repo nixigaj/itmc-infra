@@ -128,3 +128,65 @@
     @apply font-sans;
     }
 }
+
+.itmc-markdown h1 {
+  @apply mb-4 text-3xl font-bold tracking-tight text-foreground;
+}
+.itmc-markdown h2 {
+  @apply mt-8 mb-3 border-b pb-2 text-xl font-semibold tracking-tight text-foreground;
+}
+.itmc-markdown h3 {
+  @apply mt-6 mb-2 text-lg font-semibold tracking-tight text-foreground;
+}
+.itmc-markdown h4 {
+  @apply mt-4 mb-2 text-base font-semibold text-foreground;
+}
+.itmc-markdown p {
+  @apply mb-4 text-sm leading-relaxed text-muted-foreground;
+}
+.itmc-markdown ul {
+  @apply mb-4 list-disc space-y-1.5 pl-6 text-sm text-muted-foreground;
+}
+.itmc-markdown ol {
+  @apply mb-4 list-decimal space-y-1.5 pl-6 text-sm text-muted-foreground;
+}
+.itmc-markdown li {
+  @apply leading-relaxed;
+}
+.itmc-markdown strong {
+  @apply font-semibold text-foreground;
+}
+.itmc-markdown a {
+  @apply font-medium text-primary underline underline-offset-4 hover:opacity-85;
+}
+.itmc-markdown code {
+  @apply rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground;
+}
+.itmc-markdown pre {
+  @apply my-4 overflow-x-auto rounded-lg border bg-muted p-4 font-mono text-xs text-foreground;
+}
+.itmc-markdown pre code {
+  @apply bg-transparent p-0;
+}
+.itmc-markdown blockquote {
+  @apply my-5 rounded-lg border border-primary/25 bg-primary/5 px-4 py-3 text-sm text-muted-foreground;
+}
+.itmc-markdown blockquote p:last-child {
+  @apply mb-0;
+}
+.itmc-markdown hr {
+  @apply my-6 border-border;
+}
+.itmc-markdown img {
+  @apply my-4 max-w-full rounded-lg border;
+}
+.itmc-markdown table {
+  @apply my-4 w-full border-collapse text-sm;
+}
+.itmc-markdown th,
+.itmc-markdown td {
+  @apply border px-3 py-2 text-left;
+}
+.itmc-markdown th {
+  @apply bg-muted/50 font-semibold text-foreground;
+}

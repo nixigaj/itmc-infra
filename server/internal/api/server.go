@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"path"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"itmc.se/server/internal/config"
 	"itmc.se/server/internal/db"
 	"itmc.se/server/internal/discord"
+	"itmc.se/server/internal/markdown"
 	"itmc.se/server/internal/mojang"
 	"itmc.se/server/internal/ntfy"
 	"itmc.se/server/internal/version"
@@ -33,15 +35,17 @@ const (
 )
 
 type Server struct {
-	cfg      *config.Config
-	store    *db.Store
-	wa       *auth.WebAuthnManager
-	discord  *discord.Client
-	mojang   *mojang.Client
-	ntfy     *ntfy.Client
-	hub      *ws.Hub
-	mux      *http.ServeMux
-	staticFS fs.FS
+	cfg        *config.Config
+	store      *db.Store
+	wa         *auth.WebAuthnManager
+	discord    *discord.Client
+	mojang     *mojang.Client
+	ntfy       *ntfy.Client
+	md         *markdown.Renderer
+	uploadsDir string
+	hub        *ws.Hub
+	mux        *http.ServeMux
+	staticFS   fs.FS
 
 	refreshMu       sync.Mutex
 	refreshInFlight map[string]struct{}
@@ -52,6 +56,10 @@ func NewServer(cfg *config.Config, store *db.Store, wa *auth.WebAuthnManager, hu
 	if err != nil {
 		return nil, err
 	}
+	uploadsDir := "./data/uploads"
+	if cfg.DBPath != "" && cfg.DBPath != ":memory:" {
+		uploadsDir = filepath.Join(filepath.Dir(cfg.DBPath), "uploads")
+	}
 	s := &Server{
 		cfg:             cfg,
 		store:           store,
@@ -59,6 +67,8 @@ func NewServer(cfg *config.Config, store *db.Store, wa *auth.WebAuthnManager, hu
 		discord:         discord.NewClient(),
 		mojang:          mojang.NewClient(),
 		ntfy:            ntfy.NewClient(),
+		md:              markdown.NewRenderer(),
+		uploadsDir:      uploadsDir,
 		hub:             hub,
 		mux:             http.NewServeMux(),
 		staticFS:        staticFS,
@@ -79,9 +89,11 @@ func (s *Server) registerRoutes() {
 	// WebSocket for Minecraft servers
 	s.mux.HandleFunc("GET /ws/server", s.hub.HandleWebSocket)
 
-	// Health / Bootstrap
+	// Health / Bootstrap / Front Page Content & Uploaded Images
 	s.mux.HandleFunc("GET /api/health", s.handleHealth)
 	s.mux.HandleFunc("GET /api/bootstrap", s.handleBootstrap)
+	s.mux.HandleFunc("GET /api/home", s.handleGetHome)
+	s.mux.HandleFunc("GET /uploads/{filename}", s.handleServeUpload)
 
 	// First-launch FIDO2 setup
 	s.mux.HandleFunc("POST /api/setup/webauthn/begin", s.handleSetupBegin)
@@ -141,6 +153,13 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/admin/players/{uuid}/refresh", s.requireAdmin(s.handleAdminRefreshMojang))
 	s.mux.HandleFunc("GET /api/admin/audit", s.requireAdmin(s.handleAdminAuditLog))
 
+	// Admin Front Page Content & Image Uploads
+	s.mux.HandleFunc("GET /api/admin/content", s.requireAdmin(s.handleAdminGetContent))
+	s.mux.HandleFunc("PUT /api/admin/content", s.requireAdmin(s.handleAdminSaveContent))
+	s.mux.HandleFunc("POST /api/admin/content/preview", s.requireAdmin(s.handleAdminPreviewContent))
+	s.mux.HandleFunc("POST /api/admin/uploads", s.requireAdmin(s.handleAdminUploadImage))
+	s.mux.HandleFunc("DELETE /api/admin/uploads/{id}", s.requireAdmin(s.handleAdminDeleteUpload))
+
 	// Static SPA fallback
 	s.mux.HandleFunc("/", s.handleSPA)
 }
@@ -155,7 +174,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {
-	if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/ws/") {
+	if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/ws/") || strings.HasPrefix(r.URL.Path, "/uploads/") {
 		writeError(w, http.StatusNotFound, "Resursen hittades inte")
 		return
 	}

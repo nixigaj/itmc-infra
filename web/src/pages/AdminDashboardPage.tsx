@@ -4,7 +4,11 @@ import {
   Bell,
   BookOpen,
   CheckCircle2,
+  Code2,
   Copy,
+  Eye,
+  FileText,
+  ImagePlus,
   KeyRound,
   Loader2,
   LogOut,
@@ -26,12 +30,14 @@ import {
 import { toast } from "sonner";
 import {
   apiFetch,
+  type AdminContentResponse,
   type AdminOverview,
   type AdminPasskey,
   type AdminSettingsResponse,
   type AuditEntry,
   type Guest,
   type MCServerView,
+  type UploadItem,
   type UserProfile,
 } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
@@ -81,6 +87,7 @@ function copyText(text: string, label = "Kopierad till urklipp") {
 
 const VALID_ADMIN_TABS = new Set([
   "players",
+  "content",
   "discord",
   "servers",
   "ntfy",
@@ -115,6 +122,7 @@ export function AdminDashboardPage({ onLogout }: AdminDashboardPageProps) {
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
   const [botToken, setBotToken] = useState("");
+  const [discordInviteUrl, setDiscordInviteUrl] = useState("");
   const [savingDiscord, setSavingDiscord] = useState(false);
   const [newGuildId, setNewGuildId] = useState("");
   const [newGuildName, setNewGuildName] = useState("");
@@ -149,6 +157,15 @@ export function AdminDashboardPage({ onLogout }: AdminDashboardPageProps) {
   const [newKeyLabel, setNewKeyLabel] = useState("");
   const [addingKey, setAddingKey] = useState(false);
 
+  // Front page Markdown editor & uploads state
+  const [homeMarkdown, setHomeMarkdown] = useState("");
+  const [homePreviewHtml, setHomePreviewHtml] = useState("");
+  const [contentSubTab, setContentSubTab] = useState<"edit" | "preview">("edit");
+  const [loadingPreview, setLoadingPreview] = useState(false);
+  const [savingContent, setSavingContent] = useState(false);
+  const [uploads, setUploads] = useState<UploadItem[]>([]);
+  const [uploadingImage, setUploadingImage] = useState(false);
+
   // ntfy notifications form & test state
   const [ntfyEnabled, setNtfyEnabled] = useState(false);
   const [ntfyServerUrl, setNtfyServerUrl] = useState("https://ntfy.sh");
@@ -164,7 +181,7 @@ export function AdminDashboardPage({ onLogout }: AdminDashboardPageProps) {
 
   const loadAll = useCallback(async () => {
     try {
-      const [ov, st, srvs, pks, pls, aud] = await Promise.all([
+      const [ov, st, srvs, pks, pls, aud, cnt] = await Promise.all([
         apiFetch<AdminOverview>("/api/admin/overview"),
         apiFetch<AdminSettingsResponse>("/api/admin/settings"),
         apiFetch<{ servers: MCServerView[]; ws_public_url: string }>(
@@ -175,12 +192,17 @@ export function AdminDashboardPage({ onLogout }: AdminDashboardPageProps) {
           "/api/admin/players"
         ),
         apiFetch<{ entries: AuditEntry[] }>("/api/admin/audit"),
+        apiFetch<AdminContentResponse>("/api/admin/content"),
       ]);
       setOverview(ov);
       setSettings(st);
       setClientId(st.discord.client_id || "");
+      setDiscordInviteUrl(st.discord_invite_url || "");
       setMaxGuestsInput(String(st.max_guests_per_user));
       setKickMsgInput(st.kick_message || "");
+      setHomeMarkdown(cnt.markdown);
+      setHomePreviewHtml(cnt.html);
+      setUploads(cnt.uploads);
       if (st.ntfy) {
         setNtfyEnabled(st.ntfy.enabled);
         setNtfyServerUrl(st.ntfy.server_url || "https://ntfy.sh");
@@ -258,6 +280,7 @@ export function AdminDashboardPage({ onLogout }: AdminDashboardPageProps) {
           client_id: clientId.trim(),
           client_secret: clientSecret.trim() ? clientSecret.trim() : null,
           bot_token: botToken.trim() ? botToken.trim() : null,
+          invite_url: discordInviteUrl.trim(),
         }),
       });
       setClientSecret("");
@@ -458,6 +481,95 @@ export function AdminDashboardPage({ onLogout }: AdminDashboardPageProps) {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Synk misslyckades");
     }
+  };
+
+  // Front page content & image upload handlers
+  const handleContentTabSwitch = async (next: string) => {
+    const mode = next === "preview" ? "preview" : "edit";
+    setContentSubTab(mode);
+    if (mode === "preview") {
+      setLoadingPreview(true);
+      try {
+        const res = await apiFetch<{ html: string }>(
+          "/api/admin/content/preview",
+          {
+            method: "POST",
+            body: JSON.stringify({ markdown: homeMarkdown }),
+          }
+        );
+        setHomePreviewHtml(res.html);
+      } catch (err) {
+        toast.error(
+          err instanceof Error ? err.message : "Kunde inte förhandsgranska"
+        );
+      } finally {
+        setLoadingPreview(false);
+      }
+    }
+  };
+
+  const handleSaveContent = async () => {
+    setSavingContent(true);
+    try {
+      const res = await apiFetch<{ html: string }>("/api/admin/content", {
+        method: "PUT",
+        body: JSON.stringify({ markdown: homeMarkdown }),
+      });
+      setHomePreviewHtml(res.html);
+      toast.success("Startsidan har sparats!");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Kunde inte spara");
+    } finally {
+      setSavingContent(false);
+    }
+  };
+
+  const handleUploadImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setUploadingImage(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/admin/uploads", {
+        method: "POST",
+        body: fd,
+        credentials: "same-origin",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error || `HTTP-fel ${res.status}`);
+      }
+      setUploads((prev) => [data.upload as UploadItem, ...prev]);
+      toast.success(`Bilden "${file.name}" laddades upp!`);
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Uppladdningen misslyckades"
+      );
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
+  const handleDeleteUpload = async (u: UploadItem) => {
+    try {
+      await apiFetch(`/api/admin/uploads/${encodeURIComponent(u.id)}`, {
+        method: "DELETE",
+      });
+      setUploads((prev) => prev.filter((item) => item.id !== u.id));
+      toast.success(`Bilden "${u.original_name}" togs bort`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Kunde inte ta bort");
+    }
+  };
+
+  const insertImageIntoMarkdown = (u: UploadItem) => {
+    const alt = u.original_name.replace(/\.[^.]+$/, "");
+    const snippet = `\n![${alt}](${u.url})\n`;
+    setHomeMarkdown((prev) => prev + snippet);
+    setContentSubTab("edit");
+    toast.success("Bild-Markdown infogad i editorn");
   };
 
   // ntfy handlers
@@ -709,6 +821,10 @@ export function AdminDashboardPage({ onLogout }: AdminDashboardPageProps) {
             <Users className="size-4" />
             Spelare & Inställningar
           </TabsTrigger>
+          <TabsTrigger value="content" className="gap-1.5">
+            <FileText className="size-4" />
+            Startsida
+          </TabsTrigger>
           <TabsTrigger value="discord" className="gap-1.5">
             <BookOpen className="size-4" />
             Discord
@@ -956,6 +1072,203 @@ export function AdminDashboardPage({ onLogout }: AdminDashboardPageProps) {
           </Card>
         </TabsContent>
 
+        {/* FRONT PAGE CONTENT & UPLOADS TAB */}
+        <TabsContent value="content" className="space-y-6">
+          <Card>
+            <CardHeader>
+              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                <div>
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <FileText className="size-4 text-primary" />
+                    Startsida (Markdown)
+                  </CardTitle>
+                  <CardDescription>
+                    Renderas till säker HTML i Go-backend och visas på{" "}
+                    <code className="font-mono">/</code>. Stöder GFM (tabeller,
+                    kodblock, listor, bilder).
+                  </CardDescription>
+                </div>
+                <Button
+                  type="button"
+                  onClick={() => void handleSaveContent()}
+                  disabled={savingContent}
+                >
+                  {savingContent && (
+                    <Loader2 className="mr-2 size-4 animate-spin" />
+                  )}
+                  Spara startsida
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <Tabs
+                value={contentSubTab}
+                onValueChange={(v) => void handleContentTabSwitch(v)}
+              >
+                <TabsList>
+                  <TabsTrigger value="edit" className="gap-1.5">
+                    <Code2 className="size-4" />
+                    Redigera (kod)
+                  </TabsTrigger>
+                  <TabsTrigger value="preview" className="gap-1.5">
+                    <Eye className="size-4" />
+                    Förhandsgranska
+                  </TabsTrigger>
+                </TabsList>
+
+                <TabsContent value="edit" className="mt-3">
+                  <textarea
+                    value={homeMarkdown}
+                    onChange={(e) => setHomeMarkdown(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Tab") {
+                        e.preventDefault();
+                        const el = e.currentTarget;
+                        const start = el.selectionStart;
+                        const end = el.selectionEnd;
+                        const next =
+                          homeMarkdown.slice(0, start) +
+                          "  " +
+                          homeMarkdown.slice(end);
+                        setHomeMarkdown(next);
+                        requestAnimationFrame(() => {
+                          el.selectionStart = el.selectionEnd = start + 2;
+                        });
+                      }
+                    }}
+                    rows={18}
+                    spellCheck={false}
+                    placeholder="# Välkommen till ITMC..."
+                    className="w-full rounded-lg border border-input bg-muted/30 p-3.5 font-mono text-xs leading-relaxed text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  />
+                </TabsContent>
+
+                <TabsContent value="preview" className="mt-3">
+                  <div className="min-h-[340px] rounded-lg border bg-background p-6">
+                    {loadingPreview ? (
+                      <div className="flex items-center justify-center py-16 text-sm text-muted-foreground">
+                        <Loader2 className="mr-2 size-4 animate-spin" />
+                        Renderar förhandsgranskning...
+                      </div>
+                    ) : (
+                      <article
+                        className="itmc-markdown mx-auto max-w-3xl"
+                        dangerouslySetInnerHTML={{ __html: homePreviewHtml }}
+                      />
+                    )}
+                  </div>
+                </TabsContent>
+              </Tabs>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                <div>
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <ImagePlus className="size-4 text-primary" />
+                    Uppladdade bilder ({uploads.length})
+                  </CardTitle>
+                  <CardDescription>
+                    Sparas i datakatalogen (<code className="font-mono">/uploads/...</code>
+                    ). Stöder JXL, AVIF, SVG, JPEG, PNG, GIF och WebP (max 15 MB).
+                  </CardDescription>
+                </div>
+                <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-md bg-primary px-3.5 py-2 text-sm font-medium text-primary-foreground shadow-xs transition-opacity hover:opacity-90">
+                  {uploadingImage ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <ImagePlus className="size-4" />
+                  )}
+                  Ladda upp bild
+                  <input
+                    type="file"
+                    accept=".jxl,.avif,.svg,.jpg,.jpeg,.png,.gif,.webp,image/*"
+                    className="hidden"
+                    disabled={uploadingImage}
+                    onChange={(e) => void handleUploadImage(e)}
+                  />
+                </label>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {uploads.length === 0 ? (
+                <div className="rounded-lg border border-dashed py-10 text-center text-sm text-muted-foreground">
+                  Inga bilder uppladdade ännu.
+                </div>
+              ) : (
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {uploads.map((u) => {
+                    const mdSnippet = `![${u.original_name.replace(/\.[^.]+$/, "")}](${u.url})`;
+                    const kb = (u.size_bytes / 1024).toFixed(1);
+                    return (
+                      <div
+                        key={u.id}
+                        className="flex flex-col overflow-hidden rounded-lg border bg-card"
+                      >
+                        <div className="flex h-36 items-center justify-center overflow-hidden bg-muted/40 p-2">
+                          <img
+                            src={u.url}
+                            alt={u.original_name}
+                            loading="lazy"
+                            className="max-h-full max-w-full rounded object-contain"
+                          />
+                        </div>
+                        <div className="flex flex-1 flex-col justify-between gap-3 p-3">
+                          <div className="space-y-0.5">
+                            <div
+                              className="truncate text-sm font-medium"
+                              title={u.original_name}
+                            >
+                              {u.original_name}
+                            </div>
+                            <div className="font-mono text-xs text-muted-foreground">
+                              {kb} KB · {formatDateTime(u.created_at)}
+                            </div>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-7 px-2 text-xs"
+                              onClick={() => insertImageIntoMarkdown(u)}
+                            >
+                              Infoga
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-7 px-2 text-xs"
+                              onClick={() =>
+                                copyText(mdSnippet, "Markdown-bild kopierad")
+                              }
+                            >
+                              <Copy className="mr-1 size-3" />
+                              Kopiera MD
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              className="ml-auto h-7 px-2 text-destructive hover:text-destructive"
+                              onClick={() => void handleDeleteUpload(u)}
+                            >
+                              <Trash2 className="size-3.5" />
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
         {/* DISCORD TAB */}
         <TabsContent value="discord" className="space-y-6">
           <Card>
@@ -1091,6 +1404,24 @@ export function AdminDashboardPage({ onLogout }: AdminDashboardPageProps) {
                           : "Klistra in Bot Token"
                       }
                     />
+                  </div>
+                  <Separator />
+                  <div className="space-y-2">
+                    <Label htmlFor="dc-invite-url">
+                      Permanent inbjudningslänk till ITMC Discord-server (valfritt)
+                    </Label>
+                    <Input
+                      id="dc-invite-url"
+                      type="url"
+                      value={discordInviteUrl}
+                      onChange={(e) => setDiscordInviteUrl(e.target.value)}
+                      placeholder="https://discord.gg/..."
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Visas enbart för inloggade IT-medlemmar på{" "}
+                      <code className="font-mono">/konto</code> så de kan dela
+                      länken med vänner de bjudit in.
+                    </p>
                   </div>
                   <Button type="submit" disabled={savingDiscord}>
                     {savingDiscord && (

@@ -84,6 +84,23 @@ export interface MeResponse {
   user: UserProfile;
   guests: Guest[];
   max_guests: number;
+  discord_invite_url: string;
+}
+
+export interface UploadItem {
+  id: string;
+  filename: string;
+  original_name: string;
+  content_type: string;
+  size_bytes: number;
+  url: string;
+  created_at: string;
+}
+
+export interface AdminContentResponse {
+  markdown: string;
+  html: string;
+  uploads: UploadItem[];
 }
 
 export interface DiscordGuild {
@@ -106,6 +123,7 @@ export interface AdminSettingsResponse {
     client_secret_set: boolean;
     bot_token_set: boolean;
   };
+  discord_invite_url: string;
   guilds: DiscordGuild[];
   ntfy: NtfyConfig;
   discord_redirect_uri: string;

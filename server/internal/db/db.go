@@ -165,6 +165,15 @@ CREATE TABLE IF NOT EXISTS audit_log (
 );
 
 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS uploads (
+	id TEXT PRIMARY KEY,
+	filename TEXT NOT NULL UNIQUE,
+	original_name TEXT NOT NULL,
+	content_type TEXT NOT NULL,
+	size_bytes INTEGER NOT NULL,
+	created_at DATETIME NOT NULL
+);
 `
 	if _, err := s.db.Exec(schema); err != nil {
 		return err

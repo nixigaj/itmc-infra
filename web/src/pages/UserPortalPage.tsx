@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from "react";
 import {
   CheckCircle2,
+  Copy,
   ExternalLink,
   Gamepad2,
   Loader2,
   LogOut,
+  MessageSquare,
   Plus,
   ShieldAlert,
   Trash2,
@@ -415,6 +417,52 @@ export function UserPortalPage({
           </form>
         </CardContent>
       </Card>
+
+      {/* Dedicated ITMC Discord Invite Link */}
+      {me.discord_invite_url && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <MessageSquare className="size-5 text-primary" />
+              ITMC Discord-server
+            </CardTitle>
+            <CardDescription>
+              Dela denna inbjudningslänk med vänner du bjudit in till ITMC så de
+              också kan gå med i Minecraft-chatten.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <code className="flex-1 truncate rounded-md border bg-muted px-3 py-2 font-mono text-xs text-foreground">
+              {me.discord_invite_url}
+            </code>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  navigator.clipboard.writeText(me.discord_invite_url).then(
+                    () => toast.success("Inbjudningslänk kopierad!"),
+                    () => toast.error("Kunde inte kopiera länk")
+                  );
+                }}
+              >
+                <Copy className="mr-1.5 size-4" />
+                Kopiera länk
+              </Button>
+              <a
+                href={me.discord_invite_url}
+                target="_blank"
+                rel="noreferrer"
+                className={buttonVariants({ size: "sm" })}
+              >
+                Öppna
+                <ExternalLink className="ml-1.5 size-3.5" />
+              </a>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Guests Section */}
       <Card>

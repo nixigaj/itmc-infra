@@ -184,9 +184,10 @@ func (s *Server) handleGetMe(w http.ResponseWriter, r *http.Request, user *db.Us
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"user":       user,
-		"guests":     guests,
-		"max_guests": s.store.GetMaxGuestsPerUser(),
+		"user":               user,
+		"guests":             guests,
+		"max_guests":         s.store.GetMaxGuestsPerUser(),
+		"discord_invite_url": s.store.GetDiscordInviteURL(),
 	})
 }
 

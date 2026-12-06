@@ -175,3 +175,31 @@ func TestWebSocketSyncAndInstantRevoke(t *testing.T) {
 		t.Fatalf("expected server %s connected in live statuses", mcSrv.ID)
 	}
 }
+
+func TestHomeMarkdownRenderingAndSanitization(t *testing.T) {
+	srv, store, _ := newTestEnv(t)
+
+	if err := store.SetHomeMarkdown("# Hej ITMC\n\n![Bild](/uploads/test.webp)\n\n<script>alert(1)</script>"); err != nil {
+		t.Fatalf("set markdown: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/home", nil)
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+
+	var resp struct {
+		HTML string `json:"html"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if !strings.Contains(resp.HTML, "<h1") || !strings.Contains(resp.HTML, `src="/uploads/test.webp"`) {
+		t.Fatalf("expected rendered heading and image, got %q", resp.HTML)
+	}
+	if strings.Contains(resp.HTML, "<script") {
+		t.Fatalf("expected script tag to be stripped, got %q", resp.HTML)
+	}
+}

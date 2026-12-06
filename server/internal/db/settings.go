@@ -16,6 +16,8 @@ const (
 	SettingDiscordClientID      = "discord_client_id"
 	SettingDiscordClientSecret  = "discord_client_secret"
 	SettingDiscordBotToken      = "discord_bot_token"
+	SettingDiscordInviteURL     = "discord_invite_url"
+	SettingHomeMarkdown         = "home_markdown"
 	SettingMaxGuestsPerUser     = "max_guests_per_user"
 	SettingKickMessageNotListed = "kick_message_not_listed"
 
@@ -30,6 +32,15 @@ const (
 	DefaultMaxGuestsPerUser = 5
 	DefaultKickMessage      = "Du är inte vitlistad på den här servern. Registrera dig på itmc.se"
 	CurrentPledgeVersion    = "2026-v1"
+	DefaultHomeMarkdown = "# Välkommen till ITMC\n\n" +
+		"ITMC är Minecraft-servrarna för IT-programmet vid Uppsala universitet.\n\n" +
+		"## Kom igång\n\n" +
+		"1. Klicka på **Logga in med Discord** uppe i menyraden.\n" +
+		"2. Registrera ditt Minecraft-användarnamn under **Mitt konto** (`/konto`).\n" +
+		"3. Anslut till servern — vitlistan uppdateras i realtid.\n\n" +
+		"## Gäster\n\n" +
+		"Som IT-student kan du även bjuda in vänner som är nuvarande studenter, doktorander, forskare eller alumner vid Uppsala universitet direkt från [Mitt konto](/konto).\n\n" +
+		"> **Integritet:** Vi begär endast din grundläggande Discord-identitet (`identify`) och ser aldrig vilka andra Discord-servrar du är med i.\n"
 )
 
 var ErrNotFound = errors.New("not found")
@@ -223,6 +234,128 @@ func (s *Store) GetKickMessageNotListed() string {
 
 func (s *Store) SetKickMessageNotListed(msg string) error {
 	return s.SetSetting(SettingKickMessageNotListed, strings.TrimSpace(msg))
+}
+
+func (s *Store) GetDiscordInviteURL() string {
+	v, err := s.GetSetting(SettingDiscordInviteURL)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(v)
+}
+
+func (s *Store) SetDiscordInviteURL(inviteURL string) error {
+	return s.SetSetting(SettingDiscordInviteURL, strings.TrimSpace(inviteURL))
+}
+
+func (s *Store) GetHomeMarkdown() string {
+	v, err := s.GetSetting(SettingHomeMarkdown)
+	if err != nil || strings.TrimSpace(v) == "" {
+		return DefaultHomeMarkdown
+	}
+	return v
+}
+
+func (s *Store) SetHomeMarkdown(md string) error {
+	return s.SetSetting(SettingHomeMarkdown, md)
+}
+
+// Uploads
+
+type Upload struct {
+	ID           string    `json:"id"`
+	Filename     string    `json:"filename"`
+	OriginalName string    `json:"original_name"`
+	ContentType  string    `json:"content_type"`
+	SizeBytes    int64     `json:"size_bytes"`
+	URL          string    `json:"url"`
+	CreatedAt    time.Time `json:"created_at"`
+}
+
+func (s *Store) CreateUpload(id, filename, originalName, contentType string, sizeBytes int64) (*Upload, error) {
+	now := nowUTC()
+	_, err := s.db.Exec(
+		`INSERT INTO uploads (id, filename, original_name, content_type, size_bytes, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?)`,
+		id, filename, originalName, contentType, sizeBytes, now,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &Upload{
+		ID:           id,
+		Filename:     filename,
+		OriginalName: originalName,
+		ContentType:  contentType,
+		SizeBytes:    sizeBytes,
+		URL:          "/uploads/" + filename,
+		CreatedAt:    now,
+	}, nil
+}
+
+func (s *Store) ListUploads() ([]Upload, error) {
+	rows, err := s.db.Query(
+		`SELECT id, filename, original_name, content_type, size_bytes, created_at
+		 FROM uploads ORDER BY created_at DESC`,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	list := make([]Upload, 0)
+	for rows.Next() {
+		var u Upload
+		if err := rows.Scan(&u.ID, &u.Filename, &u.OriginalName, &u.ContentType, &u.SizeBytes, &u.CreatedAt); err != nil {
+			return nil, err
+		}
+		u.URL = "/uploads/" + u.Filename
+		list = append(list, u)
+	}
+	return list, rows.Err()
+}
+
+func (s *Store) GetUploadByID(id string) (*Upload, error) {
+	var u Upload
+	err := s.db.QueryRow(
+		`SELECT id, filename, original_name, content_type, size_bytes, created_at
+		 FROM uploads WHERE id = ?`, id,
+	).Scan(&u.ID, &u.Filename, &u.OriginalName, &u.ContentType, &u.SizeBytes, &u.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	u.URL = "/uploads/" + u.Filename
+	return &u, nil
+}
+
+func (s *Store) GetUploadByFilename(filename string) (*Upload, error) {
+	var u Upload
+	err := s.db.QueryRow(
+		`SELECT id, filename, original_name, content_type, size_bytes, created_at
+		 FROM uploads WHERE filename = ?`, filename,
+	).Scan(&u.ID, &u.Filename, &u.OriginalName, &u.ContentType, &u.SizeBytes, &u.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	u.URL = "/uploads/" + u.Filename
+	return &u, nil
+}
+
+func (s *Store) DeleteUpload(id string) (*Upload, error) {
+	u, err := s.GetUploadByID(id)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.db.Exec(`DELETE FROM uploads WHERE id = ?`, id); err != nil {
+		return nil, err
+	}
+	return u, nil
 }
 
 // Discord Guilds
