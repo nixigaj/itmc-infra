@@ -1,0 +1,25 @@
+# Grundläggande konfiguration för itmc-server
+# Övriga inställningar (Discord-bot, Discord-servrar, MC-servrar, tokens, gästgräns m.m.)
+# konfigureras direkt i administratörspanelen efter första uppstart.
+
+# Adress och port som webbservern lyssnar på
+listen_addr = ":8080"
+
+# Sökväg till SQLite-databasen (öppnas alltid i WAL-läge)
+db_path = "./data/itmc.db"
+
+# Publik URL där itmc.se nås (används för Discord OAuth2 redirect & WebAuthn RP Origin)
+public_url = "https://itmc.se"
+
+# WebAuthn Relying Party ID (lämna tomt för att automatiskt använda domänen från public_url)
+# rp_id = "itmc.se"
+rp_name = "ITMC"
+
+# Sätt till true om servern körs bakom en reverse proxy (t.ex. Caddy eller Nginx)
+trust_proxy = true
+
+# Styr Secure-flaggan på sessionscookies (standard: true om public_url börjar med https://)
+# secure_cookies = true
+
+# Hur många timmar ett cachat Mojang-användarnamn anses färskt innan bakgrundsuppdatering
+mojang_cache_ttl_hours = 24

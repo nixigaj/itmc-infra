@@ -1,0 +1,38 @@
+# Local portable toolchains & caches
+.toolchains/
+
+# Built binaries, jars, and static bundles
+dist/
+server/internal/webembed/dist/*
+!server/internal/webembed/dist/.gitkeep
+
+# Runtime configs & SQLite WAL database files
+server.toml
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# Frontend (Bun / Vite / TypeScript)
+web/node_modules/
+web/dist/
+web/.vite/
+*.tsbuildinfo
+
+# Minecraft Mods (Gradle)
+.gradle/
+**/.gradle/
+**/build/
+**/run/
+**/out/
+*.jar
+!**/gradle/wrapper/gradle-wrapper.jar
+
+# Editors & OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+*.swp
+*~

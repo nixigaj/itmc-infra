@@ -1,0 +1,346 @@
+package db
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	SettingDiscordClientID     = "discord_client_id"
+	SettingDiscordClientSecret = "discord_client_secret"
+	SettingDiscordBotToken     = "discord_bot_token"
+	SettingMaxGuestsPerUser    = "max_guests_per_user"
+	SettingKickMessageNotListed = "kick_message_not_listed"
+)
+
+const (
+	DefaultMaxGuestsPerUser = 5
+	DefaultKickMessage      = "Du är inte vitlistad på den här servern. Registrera dig på itmc.se"
+	CurrentPledgeVersion    = "2026-v1"
+)
+
+var ErrNotFound = errors.New("not found")
+
+type DiscordConfig struct {
+	ClientID        string `json:"client_id"`
+	ClientSecretSet bool   `json:"client_secret_set"`
+	BotTokenSet     bool   `json:"bot_token_set"`
+	ClientSecret    string `json:"-"`
+	BotToken        string `json:"-"`
+}
+
+type DiscordGuild struct {
+	GuildID string    `json:"guild_id"`
+	Name    string    `json:"name"`
+	AddedAt time.Time `json:"added_at"`
+}
+
+type MCServer struct {
+	ID              string     `json:"id"`
+	Name            string     `json:"name"`
+	Description     string     `json:"description"`
+	TokenPrefix     string     `json:"token_prefix"`
+	CreatedAt       time.Time  `json:"created_at"`
+	RotatedAt       time.Time  `json:"rotated_at"`
+	LastConnectedAt *time.Time `json:"last_connected_at"`
+}
+
+func (s *Store) GetSetting(key string) (string, error) {
+	var val string
+	err := s.db.QueryRow(`SELECT value FROM settings WHERE key = ?`, key).Scan(&val)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return val, err
+}
+
+func (s *Store) SetSetting(key, value string) error {
+	_, err := s.db.Exec(
+		`INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+		 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+		key, value, nowUTC(),
+	)
+	return err
+}
+
+func (s *Store) GetDiscordConfig() (*DiscordConfig, error) {
+	cid, err := s.GetSetting(SettingDiscordClientID)
+	if err != nil {
+		return nil, err
+	}
+	csec, err := s.GetSetting(SettingDiscordClientSecret)
+	if err != nil {
+		return nil, err
+	}
+	bot, err := s.GetSetting(SettingDiscordBotToken)
+	if err != nil {
+		return nil, err
+	}
+	return &DiscordConfig{
+		ClientID:        cid,
+		ClientSecret:    csec,
+		BotToken:        bot,
+		ClientSecretSet: csec != "",
+		BotTokenSet:     bot != "",
+	}, nil
+}
+
+func (s *Store) SaveDiscordConfig(clientID, clientSecret, botToken string, updateSecret, updateBot bool) error {
+	if err := s.SetSetting(SettingDiscordClientID, strings.TrimSpace(clientID)); err != nil {
+		return err
+	}
+	if updateSecret {
+		if err := s.SetSetting(SettingDiscordClientSecret, strings.TrimSpace(clientSecret)); err != nil {
+			return err
+		}
+	}
+	if updateBot {
+		if err := s.SetSetting(SettingDiscordBotToken, strings.TrimSpace(botToken)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) GetMaxGuestsPerUser() int {
+	v, err := s.GetSetting(SettingMaxGuestsPerUser)
+	if err != nil || v == "" {
+		return DefaultMaxGuestsPerUser
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 0 {
+		return DefaultMaxGuestsPerUser
+	}
+	return n
+}
+
+func (s *Store) SetMaxGuestsPerUser(n int) error {
+	if n < 0 {
+		n = 0
+	}
+	return s.SetSetting(SettingMaxGuestsPerUser, strconv.Itoa(n))
+}
+
+func (s *Store) GetKickMessageNotListed() string {
+	v, err := s.GetSetting(SettingKickMessageNotListed)
+	if err != nil || strings.TrimSpace(v) == "" {
+		return DefaultKickMessage
+	}
+	return v
+}
+
+func (s *Store) SetKickMessageNotListed(msg string) error {
+	return s.SetSetting(SettingKickMessageNotListed, strings.TrimSpace(msg))
+}
+
+// Discord Guilds
+
+func (s *Store) ListDiscordGuilds() ([]DiscordGuild, error) {
+	rows, err := s.db.Query(`SELECT guild_id, name, added_at FROM discord_guilds ORDER BY added_at ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	guilds := make([]DiscordGuild, 0)
+	for rows.Next() {
+		var g DiscordGuild
+		if err := rows.Scan(&g.GuildID, &g.Name, &g.AddedAt); err != nil {
+			return nil, err
+		}
+		guilds = append(guilds, g)
+	}
+	return guilds, rows.Err()
+}
+
+func (s *Store) UpsertDiscordGuild(guildID, name string) error {
+	_, err := s.db.Exec(
+		`INSERT INTO discord_guilds (guild_id, name, added_at) VALUES (?, ?, ?)
+		 ON CONFLICT(guild_id) DO UPDATE SET name = CASE WHEN excluded.name != '' THEN excluded.name ELSE discord_guilds.name END`,
+		strings.TrimSpace(guildID), strings.TrimSpace(name), nowUTC(),
+	)
+	return err
+}
+
+func (s *Store) DeleteDiscordGuild(guildID string) error {
+	res, err := s.db.Exec(`DELETE FROM discord_guilds WHERE guild_id = ?`, guildID)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// MC Servers
+
+func RandomToken(nBytes int) (string, error) {
+	b := make([]byte, nBytes)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+func RandomID() (string, error) {
+	b := make([]byte, 12)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+func HashToken(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
+}
+
+func (s *Store) CreateMCServer(name, description string) (*MCServer, string, error) {
+	id, err := RandomID()
+	if err != nil {
+		return nil, "", err
+	}
+	rawToken, err := RandomToken(32)
+	if err != nil {
+		return nil, "", err
+	}
+	fullToken := "itmc_" + rawToken
+	hash := HashToken(fullToken)
+	prefix := fullToken[:12]
+	now := nowUTC()
+
+	_, err = s.db.Exec(
+		`INSERT INTO mc_servers (id, name, description, token_hash, token_prefix, created_at, rotated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		id, strings.TrimSpace(name), strings.TrimSpace(description), hash, prefix, now, now,
+	)
+	if err != nil {
+		return nil, "", err
+	}
+	return &MCServer{
+		ID:          id,
+		Name:        strings.TrimSpace(name),
+		Description: strings.TrimSpace(description),
+		TokenPrefix: prefix,
+		CreatedAt:   now,
+		RotatedAt:   now,
+	}, fullToken, nil
+}
+
+func (s *Store) ListMCServers() ([]MCServer, error) {
+	rows, err := s.db.Query(
+		`SELECT id, name, description, token_prefix, created_at, rotated_at, last_connected_at
+		 FROM mc_servers ORDER BY created_at ASC`,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	list := make([]MCServer, 0)
+	for rows.Next() {
+		var m MCServer
+		var lastConn sql.NullTime
+		if err := rows.Scan(&m.ID, &m.Name, &m.Description, &m.TokenPrefix, &m.CreatedAt, &m.RotatedAt, &lastConn); err != nil {
+			return nil, err
+		}
+		if lastConn.Valid {
+			t := lastConn.Time
+			m.LastConnectedAt = &t
+		}
+		list = append(list, m)
+	}
+	return list, rows.Err()
+}
+
+func (s *Store) RotateMCServerToken(id string) (*MCServer, string, error) {
+	rawToken, err := RandomToken(32)
+	if err != nil {
+		return nil, "", err
+	}
+	fullToken := "itmc_" + rawToken
+	hash := HashToken(fullToken)
+	prefix := fullToken[:12]
+	now := nowUTC()
+
+	res, err := s.db.Exec(
+		`UPDATE mc_servers SET token_hash = ?, token_prefix = ?, rotated_at = ? WHERE id = ?`,
+		hash, prefix, now, id,
+	)
+	if err != nil {
+		return nil, "", err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return nil, "", ErrNotFound
+	}
+	srv, err := s.GetMCServerByID(id)
+	return srv, fullToken, err
+}
+
+func (s *Store) GetMCServerByID(id string) (*MCServer, error) {
+	var m MCServer
+	var lastConn sql.NullTime
+	err := s.db.QueryRow(
+		`SELECT id, name, description, token_prefix, created_at, rotated_at, last_connected_at
+		 FROM mc_servers WHERE id = ?`, id,
+	).Scan(&m.ID, &m.Name, &m.Description, &m.TokenPrefix, &m.CreatedAt, &m.RotatedAt, &lastConn)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if lastConn.Valid {
+		t := lastConn.Time
+		m.LastConnectedAt = &t
+	}
+	return &m, nil
+}
+
+func (s *Store) AuthenticateMCServerToken(rawToken string) (*MCServer, error) {
+	hash := HashToken(strings.TrimSpace(rawToken))
+	var m MCServer
+	var lastConn sql.NullTime
+	err := s.db.QueryRow(
+		`SELECT id, name, description, token_prefix, created_at, rotated_at, last_connected_at
+		 FROM mc_servers WHERE token_hash = ?`, hash,
+	).Scan(&m.ID, &m.Name, &m.Description, &m.TokenPrefix, &m.CreatedAt, &m.RotatedAt, &lastConn)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if lastConn.Valid {
+		t := lastConn.Time
+		m.LastConnectedAt = &t
+	}
+	return &m, nil
+}
+
+func (s *Store) TouchMCServerConnected(id string) error {
+	_, err := s.db.Exec(`UPDATE mc_servers SET last_connected_at = ? WHERE id = ?`, nowUTC(), id)
+	return err
+}
+
+func (s *Store) DeleteMCServer(id string) error {
+	res, err := s.db.Exec(`DELETE FROM mc_servers WHERE id = ?`, id)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}

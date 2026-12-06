@@ -1,0 +1,16 @@
+# ITMC Whitelist Mod Configuration
+# Placera denna fil som config/itmc.toml i din Minecraft-server.
+# Generera en server-token i adminpanelen på https://itmc.se/admin
+
+server_url = "wss://itmc.se/ws/server"
+api_token = ""
+
+# Återanslutningsintervall vid tappad WebSocket-anslutning (sekunder)
+reconnect_initial_seconds = 3
+reconnect_max_seconds = 60
+
+# Lokal cachefil i config-mappen om itmc.se tillfälligt inte kan nås vid uppstart
+fallback_cache_file = "itmc-whitelist-cache.json"
+
+# Standardmeddelande innan första synken från itmc.se mottagits
+kick_message_default = "Du är inte vitlistad på den här servern. Registrera dig på itmc.se"

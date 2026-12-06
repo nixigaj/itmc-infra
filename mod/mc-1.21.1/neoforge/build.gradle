@@ -1,0 +1,40 @@
+plugins {
+    id 'net.neoforged.moddev' version '2.0.149'
+}
+
+version = "${project.mod_version}+mc${project.minecraft_version}-neoforge"
+group = "se.itmc.mod"
+
+base {
+    archivesName = "itmc-whitelist"
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+sourceSets {
+    main {
+        java {
+            srcDir '../../common-core/src/main/java'
+        }
+    }
+}
+
+neoForge {
+    version = project.neoforge_version
+}
+
+processResources {
+    inputs.property "version", project.mod_version
+    filesMatching("META-INF/neoforge.mods.toml") {
+        expand "version": project.mod_version
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = "UTF-8"
+    options.release = 21
+}
