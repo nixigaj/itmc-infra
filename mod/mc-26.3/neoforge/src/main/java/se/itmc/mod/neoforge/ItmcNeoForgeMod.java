@@ -4,6 +4,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.common.NeoForge;
@@ -24,7 +25,10 @@ import java.util.UUID;
 @Mod("itmc_whitelist")
 public final class ItmcNeoForgeMod {
     private static final Logger LOGGER = LoggerFactory.getLogger("itmc-whitelist");
-    private static final String MOD_VERSION = "1.0.0";
+    private static final String MOD_VERSION = ModList.get()
+            .getModContainerById("itmc_whitelist")
+            .map(c -> c.getModInfo().getVersion().toString())
+            .orElse("0.1.0");
     private static final String MC_VERSION = "26.3";
 
     private volatile MinecraftServer server;

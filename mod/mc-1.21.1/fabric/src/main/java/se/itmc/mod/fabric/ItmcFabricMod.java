@@ -20,7 +20,10 @@ import java.util.UUID;
 
 public final class ItmcFabricMod implements DedicatedServerModInitializer {
     private static final Logger LOGGER = LoggerFactory.getLogger("itmc-whitelist");
-    private static final String MOD_VERSION = "1.0.0";
+    private static final String MOD_VERSION = FabricLoader.getInstance()
+            .getModContainer("itmc_whitelist")
+            .map(c -> c.getMetadata().getVersion().getFriendlyString())
+            .orElse("0.1.0");
     private static final String MC_VERSION = "1.21.1";
 
     private volatile MinecraftServer server;

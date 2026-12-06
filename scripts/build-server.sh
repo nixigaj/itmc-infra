@@ -42,9 +42,10 @@ else
 fi
 
 OUT_PATH="$ROOT_DIR/dist/itmc-server-linux-${GOARCH}"
+VERSION="${VERSION:-$(tr -d '[:space:]' < "$ROOT_DIR/VERSION" 2>/dev/null || echo "0.1.0")}"
 mkdir -p "$ROOT_DIR/dist"
 
-echo "Building static musl binary: $OUT_PATH (CC=$CC_CMD)"
+echo "Building static musl binary v${VERSION}: $OUT_PATH (CC=$CC_CMD)"
 cd "$ROOT_DIR/server"
 CGO_ENABLED=1 \
   GOOS=linux \
@@ -54,7 +55,7 @@ CGO_ENABLED=1 \
   "$GO_BIN" build \
   -tags "sqlite_omit_load_extension" \
   -trimpath \
-  -ldflags="-s -w -linkmode external -extldflags '-static'" \
+  -ldflags="-s -w -linkmode external -extldflags '-static' -X itmc.se/server/internal/version.Version=${VERSION}" \
   -o "$OUT_PATH" \
   ./cmd/itmc-server
 

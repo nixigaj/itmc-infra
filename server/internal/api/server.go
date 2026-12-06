@@ -17,6 +17,7 @@ import (
 	"itmc.se/server/internal/db"
 	"itmc.se/server/internal/discord"
 	"itmc.se/server/internal/mojang"
+	"itmc.se/server/internal/version"
 	"itmc.se/server/internal/webembed"
 	"itmc.se/server/internal/ws"
 )
@@ -143,6 +144,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	mode, _ := s.store.JournalMode()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":           true,
+		"version":      version.Version,
 		"journal_mode": mode,
 	})
 }

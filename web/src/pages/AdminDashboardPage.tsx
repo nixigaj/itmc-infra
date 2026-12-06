@@ -528,9 +528,14 @@ export function AdminDashboardPage({ onLogout }: AdminDashboardPageProps) {
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
+          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight">
             <Shield className="size-6 text-primary" />
             Administratörspanel
+            {overview?.version && (
+              <Badge variant="outline" className="font-mono text-xs font-normal">
+                v{overview.version}
+              </Badge>
+            )}
           </h1>
           <p className="text-sm text-muted-foreground">
             Hantera vitlista, Discord-koppling, Minecraft-servrar och
@@ -1253,6 +1258,7 @@ export function AdminDashboardPage({ onLogout }: AdminDashboardPageProps) {
                         {srv.live?.loader && (
                           <Badge variant="outline">
                             {srv.live.loader} {srv.live.minecraft_version}
+                            {srv.live.mod_version ? ` · v${srv.live.mod_version}` : ""}
                           </Badge>
                         )}
                         {srv.live?.connected && (

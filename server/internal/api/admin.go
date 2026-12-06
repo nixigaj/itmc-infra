@@ -8,6 +8,7 @@ import (
 
 	"itmc.se/server/internal/db"
 	"itmc.se/server/internal/discord"
+	"itmc.se/server/internal/version"
 	"itmc.se/server/internal/ws"
 )
 
@@ -170,6 +171,7 @@ func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request, _ *
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
+		"version":           version.Version,
 		"total_users":       len(users),
 		"total_guests":      len(guests),
 		"total_whitelisted": len(uuids),

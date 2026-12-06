@@ -149,6 +149,7 @@ export interface AuditEntry {
 }
 
 export interface AdminOverview {
+  version: string;
   total_users: number;
   total_guests: number;
   total_whitelisted: number;

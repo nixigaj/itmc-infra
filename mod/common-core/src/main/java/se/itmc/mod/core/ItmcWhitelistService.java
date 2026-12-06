@@ -74,7 +74,7 @@ public final class ItmcWhitelistService {
             bridge.logWarn("ITMC: api_token saknas i config/itmc.toml! Konfigurera en server-token från adminpanelen på itmc.se.");
             return;
         }
-        bridge.logInfo("ITMC: Ansluter till " + config.serverUrl + " (" + bridge.loaderName() + " " + bridge.minecraftVersion() + ")");
+        bridge.logInfo("ITMC v" + bridge.modVersion() + ": Ansluter till " + config.serverUrl + " (" + bridge.loaderName() + " " + bridge.minecraftVersion() + ")");
         scheduler.execute(this::connectNow);
     }
 

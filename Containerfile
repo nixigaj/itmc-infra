@@ -22,11 +22,13 @@ RUN go mod download
 COPY server/ ./
 COPY --from=web-builder /src/server/internal/webembed/dist ./internal/webembed/dist
 
+ARG VERSION=0.1.0
+
 RUN CGO_ENABLED=1 \
     go build \
       -tags "sqlite_omit_load_extension" \
       -trimpath \
-      -ldflags="-s -w -linkmode external -extldflags '-static'" \
+      -ldflags="-s -w -linkmode external -extldflags '-static' -X itmc.se/server/internal/version.Version=${VERSION}" \
       -o /out/itmc-server \
       ./cmd/itmc-server
 

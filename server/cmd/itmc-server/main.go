@@ -15,6 +15,7 @@ import (
 	"itmc.se/server/internal/auth"
 	"itmc.se/server/internal/config"
 	"itmc.se/server/internal/db"
+	"itmc.se/server/internal/version"
 	"itmc.se/server/internal/ws"
 )
 
@@ -69,7 +70,7 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("ITMC server listening on %s (public_url=%s, rp_id=%s)", cfg.ListenAddr, cfg.PublicURL, cfg.RPID)
+		log.Printf("ITMC server v%s listening on %s (public_url=%s, rp_id=%s)", version.Version, cfg.ListenAddr, cfg.PublicURL, cfg.RPID)
 		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("http server error: %v", err)
 		}
