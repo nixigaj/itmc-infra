@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
-# Stage 1: Build static React + shadcn/ui frontend
-FROM oven/bun:1-alpine AS web-builder
+# Stage 1: Build static React + shadcn/ui frontend (always runs natively on build host)
+FROM --platform=$BUILDPLATFORM oven/bun:1-alpine AS web-builder
 WORKDIR /src/web
 
 COPY web/package.json web/bun.lock* ./
@@ -11,7 +11,7 @@ COPY web/ ./
 RUN mkdir -p /src/server/internal/webembed/dist && bun run build
 
 # Stage 2: Build true C SQLite (WAL) static musl Go binary
-# Uses Alpine's native musl toolchain so it works identically on linux/amd64 and linux/arm64.
+# Runs in the target-architecture Alpine container so Go and gcc/musl match automatically.
 FROM golang:1-alpine AS go-builder
 RUN apk add --no-cache gcc musl-dev ca-certificates
 
@@ -22,12 +22,7 @@ RUN go mod download
 COPY server/ ./
 COPY --from=web-builder /src/server/internal/webembed/dist ./internal/webembed/dist
 
-ARG TARGETOS=linux
-ARG TARGETARCH=amd64
-
 RUN CGO_ENABLED=1 \
-    GOOS=${TARGETOS} \
-    GOARCH=${TARGETARCH} \
     go build \
       -tags "sqlite_omit_load_extension" \
       -trimpath \
