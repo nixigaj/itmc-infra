@@ -79,7 +79,22 @@ function copyText(text: string, label = "Kopierad till urklipp") {
   );
 }
 
+const VALID_ADMIN_TABS = new Set([
+  "players",
+  "discord",
+  "servers",
+  "ntfy",
+  "passkeys",
+  "audit",
+]);
+
+function readTabFromUrl(): string {
+  const t = new URLSearchParams(window.location.search).get("tab");
+  return t && VALID_ADMIN_TABS.has(t) ? t : "players";
+}
+
 export function AdminDashboardPage({ onLogout }: AdminDashboardPageProps) {
+  const [activeTab, setActiveTab] = useState<string>(readTabFromUrl);
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [settings, setSettings] = useState<AdminSettingsResponse | null>(null);
   const [servers, setServers] = useState<MCServerView[]>([]);
@@ -190,6 +205,20 @@ export function AdminDashboardPage({ onLogout }: AdminDashboardPageProps) {
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    const onPop = () => setActiveTab(readTabFromUrl());
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  const handleTabChange = (nextTab: string) => {
+    if (!VALID_ADMIN_TABS.has(nextTab)) return;
+    setActiveTab(nextTab);
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", nextTab);
+    window.history.replaceState({}, "", url.pathname + url.search);
+  };
 
   const handleLogout = async () => {
     await apiFetch("/api/admin/auth/logout", { method: "POST" });
@@ -674,7 +703,7 @@ export function AdminDashboardPage({ onLogout }: AdminDashboardPageProps) {
         </div>
       )}
 
-      <Tabs defaultValue="players" className="space-y-4">
+      <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-4">
         <TabsList className="flex flex-wrap h-auto gap-1">
           <TabsTrigger value="players" className="gap-1.5">
             <Users className="size-4" />
@@ -1086,15 +1115,15 @@ export function AdminDashboardPage({ onLogout }: AdminDashboardPageProps) {
               <CardContent className="space-y-4">
                 <form onSubmit={handleAddGuild} className="flex gap-2">
                   <Input
+                    placeholder="Namn (valfritt)"
+                    value={newGuildName}
+                    onChange={(e) => setNewGuildName(e.target.value)}
+                  />
+                  <Input
                     placeholder="Server-ID (Guild ID)"
                     value={newGuildId}
                     onChange={(e) => setNewGuildId(e.target.value)}
                     required
-                  />
-                  <Input
-                    placeholder="Namn (valfritt)"
-                    value={newGuildName}
-                    onChange={(e) => setNewGuildName(e.target.value)}
                   />
                   <Button type="submit" disabled={addingGuild}>
                     <Plus className="size-4" />

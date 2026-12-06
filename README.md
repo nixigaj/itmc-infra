@@ -37,7 +37,30 @@ gh auth token | podman login ghcr.io -u nixigaj --password-stdin
 podman push ghcr.io/nixigaj/itmc-infra:latest
 ```
 
-*(Alternativt kör `make container-push`, eller pusha till `main` så bygger `.github/workflows/container.yml` både `amd64` och `arm64` automatiskt.)*
+*(Alternativt kör `make container-push` för manuell push.)*
+
+## Släppa ny version (Git-tag → GHCR)
+
+GitHub Actions (`.github/workflows/container.yml`) bygger och publicerar `ghcr.io/nixigaj/itmc-infra` (`linux/amd64` + `linux/arm64`) **enbart** när en ny versionstagg pushas.
+
+```bash
+# 1. Uppdatera VERSION-filen (används vid lokala byggen)
+echo "0.3.0" > VERSION
+
+# 2. Committa, tagga och pusha taggen för att trigga GHCR-bygget
+git add -A
+git commit -m "Release 0.3.0"
+git tag 0.3.0
+git push && git push origin 0.3.0
+```
+
+När GitHub Actions-bygget är klart, uppdatera containern på servern:
+
+```bash
+podman auto-update
+# eller manuellt:
+podman pull ghcr.io/nixigaj/itmc-infra:latest && systemctl --user restart itmc.service
+```
 
 ## Driftsättning med Rootless Podman Quadlet
 

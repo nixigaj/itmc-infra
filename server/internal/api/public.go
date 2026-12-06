@@ -63,13 +63,13 @@ func (s *Server) handleDiscordLogin(w http.ResponseWriter, r *http.Request) {
 
 	dcfg, err := s.store.GetDiscordConfig()
 	if err != nil || dcfg.ClientID == "" || !dcfg.ClientSecretSet || !dcfg.BotTokenSet {
-		http.Redirect(w, r, "/?error=discord_not_configured", http.StatusFound)
+		http.Redirect(w, r, "/konto?error=discord_not_configured", http.StatusFound)
 		return
 	}
 
 	guilds, err := s.store.ListDiscordGuilds()
 	if err != nil || len(guilds) == 0 {
-		http.Redirect(w, r, "/?error=discord_no_guilds", http.StatusFound)
+		http.Redirect(w, r, "/konto?error=discord_no_guilds", http.StatusFound)
 		return
 	}
 
@@ -86,44 +86,44 @@ func (s *Server) handleDiscordLogin(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDiscordCallback(w http.ResponseWriter, r *http.Request) {
 	if errParam := r.URL.Query().Get("error"); errParam != "" {
-		http.Redirect(w, r, "/?error="+url.QueryEscape("discord_denied"), http.StatusFound)
+		http.Redirect(w, r, "/konto?error="+url.QueryEscape("discord_denied"), http.StatusFound)
 		return
 	}
 
 	stateCookie, err := r.Cookie(oauthStateCookie)
 	s.clearCookie(w, oauthStateCookie)
 	if err != nil || stateCookie.Value == "" || stateCookie.Value != r.URL.Query().Get("state") {
-		http.Redirect(w, r, "/?error=invalid_state", http.StatusFound)
+		http.Redirect(w, r, "/konto?error=invalid_state", http.StatusFound)
 		return
 	}
 
 	code := r.URL.Query().Get("code")
 	if code == "" {
-		http.Redirect(w, r, "/?error=missing_code", http.StatusFound)
+		http.Redirect(w, r, "/konto?error=missing_code", http.StatusFound)
 		return
 	}
 
 	dcfg, err := s.store.GetDiscordConfig()
 	if err != nil || dcfg.ClientID == "" || dcfg.ClientSecret == "" || dcfg.BotToken == "" {
-		http.Redirect(w, r, "/?error=discord_not_configured", http.StatusFound)
+		http.Redirect(w, r, "/konto?error=discord_not_configured", http.StatusFound)
 		return
 	}
 
 	accessToken, err := s.discord.ExchangeCode(r.Context(), dcfg.ClientID, dcfg.ClientSecret, s.cfg.DiscordRedirectURI(), code)
 	if err != nil {
-		http.Redirect(w, r, "/?error=discord_exchange_failed", http.StatusFound)
+		http.Redirect(w, r, "/konto?error=discord_exchange_failed", http.StatusFound)
 		return
 	}
 
 	dcUser, err := s.discord.GetOAuthUser(r.Context(), accessToken)
 	if err != nil {
-		http.Redirect(w, r, "/?error=discord_user_failed", http.StatusFound)
+		http.Redirect(w, r, "/konto?error=discord_user_failed", http.StatusFound)
 		return
 	}
 
 	guilds, err := s.store.ListDiscordGuilds()
 	if err != nil || len(guilds) == 0 {
-		http.Redirect(w, r, "/?error=discord_no_guilds", http.StatusFound)
+		http.Redirect(w, r, "/konto?error=discord_no_guilds", http.StatusFound)
 		return
 	}
 
@@ -141,22 +141,22 @@ func (s *Server) handleDiscordCallback(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !allowed {
-		http.Redirect(w, r, "/?error=not_in_guild", http.StatusFound)
+		http.Redirect(w, r, "/konto?error=not_in_guild", http.StatusFound)
 		return
 	}
 
 	if _, err := s.store.UpsertDiscordUser(dcUser.ID, dcUser.Username, dcUser.GlobalName, dcUser.Avatar); err != nil {
-		http.Redirect(w, r, "/?error=server_error", http.StatusFound)
+		http.Redirect(w, r, "/konto?error=server_error", http.StatusFound)
 		return
 	}
 
 	rawSess, err := s.store.CreateSession("user", dcUser.ID, "", userSessionTTL)
 	if err != nil {
-		http.Redirect(w, r, "/?error=server_error", http.StatusFound)
+		http.Redirect(w, r, "/konto?error=server_error", http.StatusFound)
 		return
 	}
 	s.setCookie(w, userSessionCookie, rawSess, userSessionTTL)
-	http.Redirect(w, r, "/", http.StatusFound)
+	http.Redirect(w, r, "/konto", http.StatusFound)
 }
 
 func (s *Server) handleUserLogout(w http.ResponseWriter, r *http.Request) {

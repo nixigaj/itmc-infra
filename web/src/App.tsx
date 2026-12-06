@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Loader2, Shield } from "lucide-react";
+import { Loader2, LogIn, Shield, User } from "lucide-react";
 import { apiFetch, type BootstrapInfo } from "@/lib/api";
 import { Layout } from "@/components/Layout";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import { AdminDashboardPage } from "@/pages/AdminDashboardPage";
 import { AdminLoginPage } from "@/pages/AdminLoginPage";
+import { HomePage } from "@/pages/HomePage";
 import { SetupPage } from "@/pages/SetupPage";
 import { UserPortalPage } from "@/pages/UserPortalPage";
 
@@ -42,6 +44,7 @@ function AppShell() {
   }, [loadBootstrap]);
 
   const isAdminRoute = path.startsWith("/admin");
+  const isAccountRoute = path.startsWith("/konto");
 
   let content: React.ReactNode;
   if (loading || !bootstrap) {
@@ -75,7 +78,7 @@ function AppShell() {
         }}
       />
     );
-  } else {
+  } else if (isAccountRoute) {
     content = (
       <UserPortalPage
         bootstrap={bootstrap}
@@ -84,6 +87,58 @@ function AppShell() {
         }}
       />
     );
+  } else {
+    content = <HomePage onNavigate={navigate} />;
+  }
+
+  let rightSlot: React.ReactNode = null;
+  if (bootstrap?.setup_required) {
+    rightSlot = (
+      <Badge variant="outline" className="gap-1">
+        <Shield className="size-3" />
+        Första installation
+      </Badge>
+    );
+  } else if (bootstrap) {
+    rightSlot = (
+      <div className="flex items-center gap-2">
+        {isAdminRoute && (
+          <Badge variant="secondary" className="gap-1">
+            <Shield className="size-3" />
+            Adminläge
+          </Badge>
+        )}
+        {bootstrap.user_logged_in ? (
+          <Button
+            type="button"
+            size="sm"
+            variant={isAccountRoute ? "default" : "outline"}
+            onClick={() => navigate("/konto")}
+          >
+            <User className="mr-1.5 size-4" />
+            Mitt konto
+          </Button>
+        ) : bootstrap.discord_configured ? (
+          <a
+            href="/api/auth/discord/login"
+            className={buttonVariants({ size: "sm" })}
+          >
+            <LogIn className="mr-1.5 size-4" />
+            Logga in med Discord
+          </a>
+        ) : (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => navigate("/konto")}
+          >
+            <LogIn className="mr-1.5 size-4" />
+            Logga in
+          </Button>
+        )}
+      </div>
+    );
   }
 
   return (
@@ -91,19 +146,7 @@ function AppShell() {
       isAdminRoute={isAdminRoute}
       onNavigate={navigate}
       showAdminLink={bootstrap !== null && !bootstrap.setup_required}
-      rightSlot={
-        bootstrap?.setup_required ? (
-          <Badge variant="outline" className="gap-1">
-            <Shield className="size-3" />
-            Första installation
-          </Badge>
-        ) : isAdminRoute ? (
-          <Badge variant="secondary" className="gap-1">
-            <Shield className="size-3" />
-            Adminläge
-          </Badge>
-        ) : null
-      }
+      rightSlot={rightSlot}
     >
       {content}
     </Layout>

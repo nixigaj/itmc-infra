@@ -501,32 +501,39 @@ export function UserPortalPage({
 
                   <Separator />
 
-                  <div className="flex items-start gap-3 rounded-lg border border-primary/30 bg-primary/5 p-3.5">
+                  <div className="flex items-start gap-3 rounded-lg border border-primary/30 bg-primary/5 p-4">
                     <Checkbox
                       id="guest-pledge"
                       checked={guestPledge}
                       onCheckedChange={(v) => setGuestPledge(v === true)}
-                      className="mt-0.5"
+                      className="mt-0.5 shrink-0"
                     />
-                    <Label
+                    <label
                       htmlFor="guest-pledge"
-                      className="cursor-pointer text-xs leading-relaxed font-normal"
+                      className="block cursor-pointer space-y-1.5 text-xs leading-relaxed select-none"
                     >
-                      <span className="font-semibold text-foreground">
+                      <div className="font-semibold text-foreground">
                         Jag försäkrar att:
-                      </span>
-                      <ol className="mt-1 list-decimal space-y-1 pl-4 text-muted-foreground">
+                      </div>
+                      <ol className="list-decimal space-y-1 pl-4 text-muted-foreground">
                         <li>
-                          Personen är antingen <strong>alumn</strong> eller{" "}
-                          <strong>nuvarande student/doktorand/forskare</strong>{" "}
+                          Personen är antingen{" "}
+                          <strong className="text-foreground">alumn</strong>{" "}
+                          eller{" "}
+                          <strong className="text-foreground">
+                            nuvarande student/doktorand/forskare
+                          </strong>{" "}
                           vid Uppsala universitet.
                         </li>
                         <li>
-                          Jag <strong>känner personen personligen</strong> —
-                          inga tredjepartsutdelningar eller massinbjudningar.
+                          Jag{" "}
+                          <strong className="text-foreground">
+                            känner personen personligen
+                          </strong>{" "}
+                          — inga tredjepartsutdelningar eller massinbjudningar.
                         </li>
                       </ol>
-                    </Label>
+                    </label>
                   </div>
 
                   <DialogFooter>
