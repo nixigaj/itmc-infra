@@ -40,7 +40,7 @@ export function Layout({
               alt="ITMC"
               width={32}
               height={32}
-              className="size-8 rounded-md shadow-xs"
+              className="size-8"
             />
             <div className="flex flex-col">
               <span className="text-base font-semibold leading-none tracking-tight">

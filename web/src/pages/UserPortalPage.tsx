@@ -246,7 +246,7 @@ export function UserPortalPage({
                 alt="ITMC"
                 width={40}
                 height={40}
-                className="size-10 rounded-md"
+                className="size-10"
               />
               <div>
                 <CardTitle className="text-2xl">

@@ -4,29 +4,57 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-if [[ $# -ne 1 ]]; then
-  echo "Usage: $0 <version>   (e.g. $0 0.3.0)" >&2
+SERVER_ONLY=false
+RAW_VER=""
+
+for arg in "$@"; do
+  case "$arg" in
+    --server-only|--no-mods)
+      SERVER_ONLY=true
+      ;;
+    -h|--help)
+      echo "Usage: $0 <version> [--server-only]"
+      echo "  e.g. $0 0.4.3 --server-only   (updates server/container tag only, skips MC mod JARs & GH release)"
+      echo "  e.g. $0 0.5.0                 (full release: server container + 4 MC mod JARs + GH release)"
+      exit 0
+      ;;
+    *)
+      if [[ -z "$RAW_VER" ]]; then
+        RAW_VER="$arg"
+      else
+        echo "Error: unexpected argument '$arg'" >&2
+        exit 1
+      fi
+      ;;
+  esac
+done
+
+if [[ -z "$RAW_VER" ]]; then
+  echo "Usage: $0 <version> [--server-only]" >&2
   exit 1
 fi
 
-RAW_VER="$1"
 VER="${RAW_VER#v}"
 
 if [[ ! "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][A-Za-z0-9.]+)?$ ]]; then
-  echo "Error: invalid version '$RAW_VER' (expected semver like 0.3.0)" >&2
+  echo "Error: invalid version '$RAW_VER' (expected semver like 0.4.3)" >&2
   exit 1
 fi
 
-for cmd in git gh; do
-  if ! command -v "$cmd" >/dev/null 2>&1; then
-    echo "Error: '$cmd' is required on PATH." >&2
+if ! command -v git >/dev/null 2>&1; then
+  echo "Error: 'git' is required on PATH." >&2
+  exit 1
+fi
+
+if [[ "$SERVER_ONLY" == "false" ]]; then
+  if ! command -v gh >/dev/null 2>&1; then
+    echo "Error: 'gh' is required on PATH for full releases (or pass --server-only)." >&2
     exit 1
   fi
-done
-
-if ! gh auth status >/dev/null 2>&1; then
-  echo "Error: gh CLI is not authenticated. Run 'gh auth login' first." >&2
-  exit 1
+  if ! gh auth status >/dev/null 2>&1; then
+    echo "Error: gh CLI is not authenticated. Run 'gh auth login' first." >&2
+    exit 1
+  fi
 fi
 
 if git rev-parse -q --verify "refs/tags/$VER" >/dev/null; then
@@ -34,25 +62,38 @@ if git rev-parse -q --verify "refs/tags/$VER" >/dev/null; then
   exit 1
 fi
 
-echo "==> Updating version files to $VER"
+echo "==> Updating server version files to $VER"
 printf '%s\n' "$VER" > VERSION
 sed -i -E "s|^var Version = \".*\"|var Version = \"${VER}\"|" server/internal/version/version.go
 sed -i -E "s|^ARG VERSION=.*|ARG VERSION=${VER}|" Containerfile
-sed -i -E "s|^mod_version=.*|mod_version=${VER}|" mod/mc-1.21.1/gradle.properties
-sed -i -E "s|^mod_version=.*|mod_version=${VER}|" mod/mc-26.3/gradle.properties
+
+FILES_TO_ADD=(
+  VERSION
+  server/internal/version/version.go
+  Containerfile
+)
+
+if [[ "$SERVER_ONLY" == "false" ]]; then
+  echo "==> Updating MC mod version files to $VER"
+  sed -i -E "s|^mod_version=.*|mod_version=${VER}|" mod/mc-1.21.1/gradle.properties
+  sed -i -E "s|^mod_version=.*|mod_version=${VER}|" mod/mc-26.3/gradle.properties
+  FILES_TO_ADD+=(
+    mod/mc-1.21.1/gradle.properties
+    mod/mc-26.3/gradle.properties
+  )
+fi
 
 echo "==> Committing version bump, tagging $VER, and pushing"
-git add \
-  VERSION \
-  server/internal/version/version.go \
-  Containerfile \
-  mod/mc-1.21.1/gradle.properties \
-  mod/mc-26.3/gradle.properties
-
+git add "${FILES_TO_ADD[@]}"
 git commit -m "Release $VER"
 git tag -a "$VER" -m "Release $VER"
 git push
 git push origin "$VER"
+
+if [[ "$SERVER_ONLY" == "true" ]]; then
+  echo "==> Done! Tag $VER pushed (GHCR container build triggered; MC mod JARs skipped)."
+  exit 0
+fi
 
 echo "==> Rebuilding Minecraft mods for v$VER (1.21.1 & 26.3, Fabric & NeoForge)"
 GRADLE_BIN="${GRADLE_BIN:-$(command -v gradle || echo "$ROOT_DIR/.toolchains/gradle/bin/gradle")}"

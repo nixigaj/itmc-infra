@@ -1678,8 +1678,8 @@ export function AdminDashboardPage({ onLogout }: AdminDashboardPageProps) {
             ) : (
               servers.map((srv) => (
                 <Card key={srv.id}>
-                  <CardContent className="flex flex-col justify-between gap-4 pt-6 lg:flex-row lg:items-center">
-                    <div className="space-y-1">
+                  <CardContent className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+                    <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold">{srv.name}</span>
                         {srv.live?.connected ? (
@@ -1722,7 +1722,7 @@ export function AdminDashboardPage({ onLogout }: AdminDashboardPageProps) {
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex shrink-0 flex-wrap items-center gap-2 lg:flex-nowrap">
                       <Button
                         size="sm"
                         variant="outline"
