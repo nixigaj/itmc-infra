@@ -15,7 +15,7 @@ public final class ItmcConfig {
     public int reconnectInitialSeconds = 3;
     public int reconnectMaxSeconds = 60;
     public String fallbackCacheFile = "itmc-whitelist-cache.json";
-    public String kickMessageDefault = "Du är inte vitlistad på den här servern. Registrera dig på itmc.se";
+    public String kickMessageDefault = "Du har inte åtkomst till den här servern. Registrera dig på itmc.se";
     public boolean allowOps = true;
     public boolean allowVanillaWhitelist = true;
 
@@ -38,7 +38,7 @@ public final class ItmcConfig {
             allow_vanilla_whitelist = true
 
             # Standardmeddelande innan första synken från itmc.se mottagits
-            kick_message_default = "Du är inte vitlistad på den här servern. Registrera dig på itmc.se"
+            kick_message_default = "Du har inte åtkomst till den här servern. Registrera dig på itmc.se"
             """;
 
     public static ItmcConfig loadOrCreate(Path configDir) throws IOException {

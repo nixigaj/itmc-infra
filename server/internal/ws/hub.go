@@ -275,7 +275,7 @@ func (h *Hub) BroadcastAllow(uuid, username string) {
 
 func (h *Hub) BroadcastRevoke(uuid, reason string) {
 	if reason == "" {
-		reason = "Du har tagits bort från vitlistan på itmc.se"
+		reason = "Din åtkomst har tagits bort på itmc.se"
 	}
 	msg := OutgoingMessage{
 		Type:   "REVOKE",

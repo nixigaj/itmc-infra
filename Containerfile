@@ -24,7 +24,7 @@ COPY --from=web-builder /src/server/internal/webembed/dist ./internal/webembed/d
 
 ARG TARGETOS
 ARG TARGETARCH
-ARG VERSION=0.4.4
+ARG VERSION=0.4.5
 
 RUN --mount=type=cache,target=/root/.cache/go-build \
     --mount=type=cache,target=/root/.cache/zig \

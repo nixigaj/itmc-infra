@@ -1,6 +1,6 @@
 # ITMC — Uppsala IT Minecraft Whitelist
 
-Självhostad vitlistetjänst (`itmc.se`) med Go-backend (true C SQLite i WAL-läge, statisk musl-binär), svenskt React + shadcn/ui-gränssnitt, FIDO2/WebAuthn-admininloggning och realtidssynkade Fabric + NeoForge-moddar över WebSocket.
+Självhostad åtkomsthantering (`itmc.se`) med Go-backend (true C SQLite i WAL-läge, statisk musl-binär), svenskt React + shadcn/ui-gränssnitt, FIDO2/WebAuthn-admininloggning och realtidssynkade Fabric + NeoForge-moddar över WebSocket.
 
 ## Funktioner
 

@@ -30,14 +30,14 @@ const (
 
 const (
 	DefaultMaxGuestsPerUser = 5
-	DefaultKickMessage      = "Du är inte vitlistad på den här servern. Registrera dig på itmc.se"
+	DefaultKickMessage      = "Du har inte åtkomst till den här servern. Registrera dig på itmc.se"
 	CurrentPledgeVersion    = "2026-v1"
-	DefaultHomeMarkdown = "# Välkommen till ITMC\n\n" +
+	DefaultHomeMarkdown     = "# Välkommen till ITMC\n\n" +
 		"ITMC är Minecraft-servrarna för IT-programmet vid Uppsala universitet.\n\n" +
 		"## Kom igång\n\n" +
 		"1. Klicka på **Logga in med Discord** uppe i menyraden.\n" +
 		"2. Registrera ditt Minecraft-användarnamn under **Mitt konto** (`/konto`).\n" +
-		"3. Anslut till servern — vitlistan uppdateras i realtid.\n\n" +
+		"3. Anslut till servern — din åtkomst aktiveras i realtid.\n\n" +
 		"## Gäster\n\n" +
 		"Som IT-student kan du även bjuda in vänner som är nuvarande studenter, doktorander, forskare eller alumner vid Uppsala universitet direkt från [Mitt konto](/konto).\n\n" +
 		"> **Integritet:** Vi begär endast din grundläggande Discord-identitet (`identify`) och ser aldrig vilka andra Discord-servrar du är med i.\n"

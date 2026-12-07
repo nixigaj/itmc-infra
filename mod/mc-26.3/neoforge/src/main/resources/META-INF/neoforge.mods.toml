@@ -6,7 +6,7 @@ license = "MIT"
 modId = "itmc_whitelist"
 version = "${version}"
 displayName = "ITMC Whitelist"
-description = '''Realtidsvitlista via WebSocket för itmc.se (Uppsala IT Minecraft).'''
+description = '''Realtidssynkad spelaråtkomst via WebSocket för itmc.se (Uppsala IT Minecraft).'''
 
 [[dependencies.itmc_whitelist]]
 modId = "neoforge"

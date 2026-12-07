@@ -3,7 +3,7 @@
   "id": "itmc_whitelist",
   "version": "${version}",
   "name": "ITMC Whitelist",
-  "description": "Realtidsvitlista via WebSocket för itmc.se (Uppsala IT Minecraft).",
+  "description": "Realtidssynkad spelaråtkomst via WebSocket för itmc.se (Uppsala IT Minecraft).",
   "authors": ["ITMC"],
   "license": "MIT",
   "environment": "server",

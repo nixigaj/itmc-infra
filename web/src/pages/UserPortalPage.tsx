@@ -120,7 +120,7 @@ export function UserPortalPage({
       setMe((prev) => (prev ? { ...prev, user: res.user } : prev));
       setMcInput(res.user.mc_username);
       toast.success(
-        `Minecraft-kontot ${res.user.mc_username} är nu vitlistat!`
+        `Minecraft-kontot ${res.user.mc_username} har nu åtkomst!`
       );
     } catch (err) {
       toast.error(
@@ -140,7 +140,7 @@ export function UserPortalPage({
       );
       setMe((prev) => (prev ? { ...prev, user: res.user } : prev));
       setMcInput("");
-      toast.success("Ditt Minecraft-konto har tagits bort från vitlistan.");
+      toast.success("Åtkomsten för ditt Minecraft-konto har tagits bort.");
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Kunde inte ta bort konto"
@@ -178,7 +178,7 @@ export function UserPortalPage({
       setGuestAlumni(false);
       setGuestPledge(false);
       setGuestOpen(false);
-      toast.success(`${res.guest.mc_username} har lagts till på vitlistan!`);
+      toast.success(`${res.guest.mc_username} har fått åtkomst!`);
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Kunde inte lägga till gäst"
@@ -199,7 +199,7 @@ export function UserPortalPage({
           ? { ...prev, guests: prev.guests.filter((g) => g.id !== id) }
           : prev
       );
-      toast.success(`${name} har tagits bort från vitlistan.`);
+      toast.success(`Åtkomsten för ${name} har tagits bort.`);
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Kunde inte ta bort gäst"
@@ -253,7 +253,7 @@ export function UserPortalPage({
                   Välkommen till ITMC
                 </CardTitle>
                 <CardDescription>
-                  Vitlista för IT-programmets Minecraft-servrar vid Uppsala
+                  Spelaråtkomst för IT-programmets Minecraft-servrar vid Uppsala
                   universitet
                 </CardDescription>
               </div>
@@ -339,7 +339,7 @@ export function UserPortalPage({
             {me.user.mc_uuid ? (
               <Badge className="gap-1">
                 <CheckCircle2 className="size-3.5" />
-                Vitlistad
+                Har åtkomst
               </Badge>
             ) : (
               <Badge variant="secondary">Ej registrerad</Badge>
@@ -380,7 +380,7 @@ export function UserPortalPage({
                 ) : (
                   <Trash2 className="mr-2 size-4" />
                 )}
-                Ta bort vitlistning
+                Ta bort åtkomst
               </Button>
             </div>
           )}
@@ -411,7 +411,7 @@ export function UserPortalPage({
               ) : me.user.mc_uuid ? (
                 "Uppdatera konto"
               ) : (
-                "Lägg till på vitlistan"
+                "Ge åtkomst"
               )}
             </Button>
           </form>
@@ -491,7 +491,7 @@ export function UserPortalPage({
               </Button>
               <DialogContent className="sm:max-w-lg">
                 <DialogHeader>
-                  <DialogTitle>Lägg till gäst på vitlistan</DialogTitle>
+                  <DialogTitle>Ge gäst åtkomst till servern</DialogTitle>
                   <DialogDescription>
                     Du ansvarar som värd för personer du lägger till. Tar du
                     bort en gäst kickas personen omedelbart från servern om den

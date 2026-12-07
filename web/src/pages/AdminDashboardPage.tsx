@@ -478,7 +478,7 @@ export function AdminDashboardPage({ onLogout }: AdminDashboardPageProps) {
       await apiFetch(`/api/admin/servers/${encodeURIComponent(srv.id)}/sync`, {
         method: "POST",
       });
-      toast.success(`Full vitlistesynk skickad till ${srv.name}`);
+      toast.success(`Full åtkomstsynk skickad till ${srv.name}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Synk misslyckades");
     }
@@ -675,7 +675,7 @@ export function AdminDashboardPage({ onLogout }: AdminDashboardPageProps) {
         `/api/admin/users/${encodeURIComponent(u.discord_id)}/minecraft`,
         { method: "DELETE" }
       );
-      toast.success(`Vitlistning för ${u.mc_username} borttagen`);
+      toast.success(`Åtkomst för ${u.mc_username} borttagen`);
       void loadAll();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Kunde inte ta bort");
@@ -753,7 +753,7 @@ export function AdminDashboardPage({ onLogout }: AdminDashboardPageProps) {
             )}
           </h1>
           <p className="text-sm text-muted-foreground">
-            Hantera vitlista, Discord-koppling, Minecraft-servrar och
+            Hantera spelaråtkomst, Discord-koppling, Minecraft-servrar och
             säkerhetsnycklar.
           </p>
         </div>
@@ -774,7 +774,7 @@ export function AdminDashboardPage({ onLogout }: AdminDashboardPageProps) {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Card>
             <CardHeader className="pb-2">
-              <CardDescription>Vitlistade spelare</CardDescription>
+              <CardDescription>Godkända spelare</CardDescription>
               <CardTitle className="text-3xl">
                 {overview.total_whitelisted}
               </CardTitle>
@@ -930,7 +930,7 @@ export function AdminDashboardPage({ onLogout }: AdminDashboardPageProps) {
                                 size="sm"
                                 variant="ghost"
                                 className="text-destructive hover:text-destructive"
-                                title="Ta bort vitlistning"
+                                title="Ta bort åtkomst"
                                 onClick={() => handleClearUserMc(u)}
                               >
                                 <Trash2 className="size-4" />
@@ -1055,7 +1055,7 @@ export function AdminDashboardPage({ onLogout }: AdminDashboardPageProps) {
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="kick-msg">
-                    Meddelande vid nekad anslutning (ej vitlistad)
+                    Meddelande vid nekad anslutning (ej godkänd)
                   </Label>
                   <Input
                     id="kick-msg"
@@ -1635,8 +1635,8 @@ export function AdminDashboardPage({ onLogout }: AdminDashboardPageProps) {
                 Lägg till Minecraft-serverinstans
               </CardTitle>
               <CardDescription>
-                Alla anslutna servrar synkroniseras i realtid mot samma vitlista
-                via WebSocket (
+                Alla anslutna servrar synkroniseras i realtid mot samma
+                spelaråtkomst via WebSocket (
                 <code className="font-mono">{wsPublicUrl}</code>).
               </CardDescription>
             </CardHeader>

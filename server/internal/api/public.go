@@ -253,7 +253,7 @@ func (s *Server) handleDeleteMyMinecraft(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	if oldUUID != "" {
-		s.hub.BroadcastRevoke(oldUUID, "Du tog bort ditt Minecraft-konto från vitlistan på itmc.se")
+		s.hub.BroadcastRevoke(oldUUID, "Du tog bort åtkomsten för ditt Minecraft-konto på itmc.se")
 		actorName := user.DiscordGlobalName
 		if actorName == "" {
 			actorName = user.DiscordUsername
@@ -313,7 +313,7 @@ func (s *Server) handleAddGuest(w http.ResponseWriter, r *http.Request, user *db
 	guest, err := s.store.AddGuest(user.DiscordID, prof.UUID, prof.Username, programme, body.IsAlumni)
 	if err != nil {
 		if errors.Is(err, db.ErrUUIDAlreadyClaimed) {
-			writeError(w, http.StatusConflict, "Det här Minecraft-kontot är redan vitlistat")
+			writeError(w, http.StatusConflict, "Det här Minecraft-kontot har redan åtkomst")
 			return
 		}
 		writeError(w, http.StatusInternalServerError, "Kunde inte lägga till gäst")

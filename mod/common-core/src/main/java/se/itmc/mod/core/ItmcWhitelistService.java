@@ -178,7 +178,7 @@ public final class ItmcWhitelistService {
 
         long idleNanos = System.nanoTime() - lastActivityNanos.get();
         if (idleNanos > STALE_CONNECTION_TIMEOUT_NANOS) {
-            bridge.logWarn("ITMC: Inget svar från vitlisteservern på >75s (halvöppen anslutning), återansluter...");
+            bridge.logWarn("ITMC: Inget svar från åtkomstservern på >75s (halvöppen anslutning), återansluter...");
             if (activeSocket.compareAndSet(ws, null)) {
                 ws.abort();
                 scheduleReconnect();
@@ -221,7 +221,7 @@ public final class ItmcWhitelistService {
                         }
                         lastActivityNanos.set(System.nanoTime());
                         reconnectDelaySeconds.set(config.reconnectInitialSeconds);
-                        bridge.logInfo("ITMC: Ansluten till vitlisteservern!");
+                        bridge.logInfo("ITMC: Ansluten till åtkomstservern!");
                         sendHello();
                     });
         } catch (Exception e) {
@@ -271,7 +271,7 @@ public final class ItmcWhitelistService {
                     allowedUUIDs.clear();
                     allowedUUIDs.addAll(next);
                     saveFallbackCache();
-                    bridge.logInfo("ITMC: Synkade vitlista (" + allowedUUIDs.size() + " spelare)");
+                    bridge.logInfo("ITMC: Synkade spelaråtkomst (" + allowedUUIDs.size() + " spelare)");
 
                     // Kick any currently online players who are no longer whitelisted (respecting local ops/vanilla overrides)
                     bridge.runOnServerThread(() -> {

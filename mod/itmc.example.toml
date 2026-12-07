@@ -17,4 +17,4 @@ allow_ops = true
 allow_vanilla_whitelist = true
 
 # Standardmeddelande innan första synken från itmc.se mottagits
-kick_message_default = "Du är inte vitlistad på den här servern. Registrera dig på itmc.se"
+kick_message_default = "Du har inte åtkomst till den här servern. Registrera dig på itmc.se"

@@ -733,11 +733,11 @@ func (s *Server) handleAdminClearUserMC(w http.ResponseWriter, r *http.Request, 
 	}
 	oldUUID, err := s.store.SetUserMinecraft(discordID, "", "")
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Kunde inte ta bort vitlistning")
+		writeError(w, http.StatusInternalServerError, "Kunde inte ta bort åtkomst")
 		return
 	}
 	if oldUUID != "" {
-		s.hub.BroadcastRevoke(oldUUID, "Din vitlistning togs bort av en administratör")
+		s.hub.BroadcastRevoke(oldUUID, "Din åtkomst togs bort av en administratör")
 		_ = s.store.AddAudit("admin", sess.CredentialID, "Admin", "ADMIN_REMOVE_USER_MC", oldUUID, user.MCUsername, "Discord: "+user.DiscordUsername)
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
@@ -754,7 +754,7 @@ func (s *Server) handleAdminDeleteGuest(w http.ResponseWriter, r *http.Request, 
 		writeError(w, http.StatusInternalServerError, "Kunde inte ta bort gäst")
 		return
 	}
-	s.hub.BroadcastRevoke(guest.MCUUID, "Din vitlistning togs bort av en administratör")
+	s.hub.BroadcastRevoke(guest.MCUUID, "Din åtkomst togs bort av en administratör")
 	_ = s.store.AddAudit("admin", sess.CredentialID, "Admin", "ADMIN_REMOVE_GUEST", guest.MCUUID, guest.MCUsername, "Program: "+guest.Programme)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
