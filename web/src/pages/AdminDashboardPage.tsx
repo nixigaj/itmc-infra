@@ -818,7 +818,7 @@ export function AdminDashboardPage({ onLogout }: AdminDashboardPageProps) {
       )}
 
       <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-4">
-        <TabsList className="flex flex-wrap h-auto gap-1">
+        <TabsList className="flex w-full flex-wrap justify-start gap-1 p-1 group-data-horizontal/tabs:h-auto sm:w-fit [&>[data-slot=tabs-trigger]]:h-8 [&>[data-slot=tabs-trigger]]:flex-none [&>[data-slot=tabs-trigger]]:px-2.5">
           <TabsTrigger value="players" className="gap-1.5">
             <Users className="size-4" />
             Spelare & Inställningar
