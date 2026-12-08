@@ -73,12 +73,12 @@ func (s *Server) handleSetupFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rawSess, err := s.store.CreateSession("admin", "admin", cred.ID, adminSessionTTL)
+	rawSess, err := s.store.CreateSession("admin", "admin", cred.ID, s.cfg.AdminSessionTTL())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Kunde inte skapa administratörssession")
 		return
 	}
-	s.setCookie(w, adminSessionCookie, rawSess, adminSessionTTL)
+	s.setCookie(w, adminSessionCookie, rawSess, s.cfg.AdminSessionTTL())
 	_ = s.store.AddAudit("admin", cred.ID, cred.Label, "ADMIN_SETUP_COMPLETE", "", "", "Första FIDO2-nyckeln registrerad")
 
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -124,12 +124,12 @@ func (s *Server) handleAdminLoginFinish(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	rawSess, err := s.store.CreateSession("admin", "admin", credID, adminSessionTTL)
+	rawSess, err := s.store.CreateSession("admin", "admin", credID, s.cfg.AdminSessionTTL())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Kunde inte skapa session")
 		return
 	}
-	s.setCookie(w, adminSessionCookie, rawSess, adminSessionTTL)
+	s.setCookie(w, adminSessionCookie, rawSess, s.cfg.AdminSessionTTL())
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 

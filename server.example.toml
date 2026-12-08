@@ -23,3 +23,7 @@ trust_proxy = true
 
 # Hur många timmar ett cachat Mojang-användarnamn anses färskt innan bakgrundsuppdatering
 mojang_cache_ttl_hours = 24
+
+# Sessionslängd i timmar för administratör (standard: 168 = 7 dagar) och vanliga användare (standard: 336 = 14 dagar)
+admin_session_ttl_hours = 168
+user_session_ttl_hours = 336

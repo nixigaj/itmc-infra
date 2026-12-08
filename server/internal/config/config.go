@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/BurntSushi/toml"
 )
@@ -15,19 +16,23 @@ type Config struct {
 	PublicURL           string `toml:"public_url"`
 	RPID                string `toml:"rp_id"`
 	RPName              string `toml:"rp_name"`
-	TrustProxy          bool   `toml:"trust_proxy"`
-	SecureCookies       *bool  `toml:"secure_cookies"`
-	MojangCacheTTLHours int    `toml:"mojang_cache_ttl_hours"`
+	TrustProxy           bool   `toml:"trust_proxy"`
+	SecureCookies        *bool  `toml:"secure_cookies"`
+	MojangCacheTTLHours  int    `toml:"mojang_cache_ttl_hours"`
+	AdminSessionTTLHours int    `toml:"admin_session_ttl_hours"`
+	UserSessionTTLHours  int    `toml:"user_session_ttl_hours"`
 }
 
 func Default() Config {
 	return Config{
-		ListenAddr:          ":8080",
-		DBPath:              "./data/itmc.db",
-		PublicURL:           "http://localhost:8080",
-		RPName:              "ITMC",
-		TrustProxy:          true,
-		MojangCacheTTLHours: 24,
+		ListenAddr:           ":8080",
+		DBPath:               "./data/itmc.db",
+		PublicURL:            "http://localhost:8080",
+		RPName:               "ITMC",
+		TrustProxy:           true,
+		MojangCacheTTLHours:  24,
+		AdminSessionTTLHours: 168,
+		UserSessionTTLHours:  336,
 	}
 }
 
@@ -79,8 +84,22 @@ func Load(path string) (*Config, error) {
 	if cfg.MojangCacheTTLHours <= 0 {
 		cfg.MojangCacheTTLHours = 24
 	}
+	if cfg.AdminSessionTTLHours <= 0 {
+		cfg.AdminSessionTTLHours = 168
+	}
+	if cfg.UserSessionTTLHours <= 0 {
+		cfg.UserSessionTTLHours = 336
+	}
 
 	return &cfg, nil
+}
+
+func (c *Config) AdminSessionTTL() time.Duration {
+	return time.Duration(c.AdminSessionTTLHours) * time.Hour
+}
+
+func (c *Config) UserSessionTTL() time.Duration {
+	return time.Duration(c.UserSessionTTLHours) * time.Hour
 }
 
 func (c *Config) CookiesSecure() bool {

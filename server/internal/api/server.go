@@ -29,9 +29,6 @@ const (
 	userSessionCookie  = "itmc_user_session"
 	adminSessionCookie = "itmc_admin_session"
 	oauthStateCookie   = "itmc_oauth_state"
-
-	userSessionTTL  = 14 * 24 * time.Hour
-	adminSessionTTL = 12 * time.Hour
 )
 
 type Server struct {

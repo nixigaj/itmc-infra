@@ -158,12 +158,12 @@ func (s *Server) handleDiscordCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rawSess, err := s.store.CreateSession("user", dcUser.ID, "", userSessionTTL)
+	rawSess, err := s.store.CreateSession("user", dcUser.ID, "", s.cfg.UserSessionTTL())
 	if err != nil {
 		http.Redirect(w, r, "/konto?error=server_error", http.StatusFound)
 		return
 	}
-	s.setCookie(w, userSessionCookie, rawSess, userSessionTTL)
+	s.setCookie(w, userSessionCookie, rawSess, s.cfg.UserSessionTTL())
 	http.Redirect(w, r, "/konto", http.StatusFound)
 }
 
