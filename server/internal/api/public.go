@@ -216,7 +216,7 @@ func (s *Server) handleSetMyMinecraft(w http.ResponseWriter, r *http.Request, us
 		case errors.Is(err, mojang.ErrNotFound):
 			writeError(w, http.StatusNotFound, "Minecraft-kontot hittades inte hos Mojang")
 		default:
-			writeError(w, http.StatusBadGateway, "Kunde inte kontakta Mojangs API just nu, försök igen")
+			writeError(w, http.StatusServiceUnavailable, "Kunde inte kontakta Mojangs API just nu, försök igen")
 		}
 		return
 	}
@@ -305,7 +305,7 @@ func (s *Server) handleAddGuest(w http.ResponseWriter, r *http.Request, user *db
 		case errors.Is(err, mojang.ErrNotFound):
 			writeError(w, http.StatusNotFound, "Minecraft-kontot hittades inte hos Mojang")
 		default:
-			writeError(w, http.StatusBadGateway, "Kunde inte kontakta Mojangs API just nu, försök igen")
+			writeError(w, http.StatusServiceUnavailable, "Kunde inte kontakta Mojangs API just nu, försök igen")
 		}
 		return
 	}

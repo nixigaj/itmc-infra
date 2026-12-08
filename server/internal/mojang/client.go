@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -56,7 +58,39 @@ func (c *Client) LookupUsername(ctx context.Context, username string) (*Profile,
 		return nil, ErrInvalidUsername
 	}
 
-	endpoint := "https://api.mojang.com/users/profiles/minecraft/" + url.PathEscape(username)
+	escaped := url.PathEscape(username)
+	officialEndpoints := []string{
+		"https://api.minecraftservices.com/minecraft/profile/lookup/name/" + escaped,
+		"https://api.mojang.com/users/profiles/minecraft/" + escaped,
+	}
+
+	var lastErr error
+	for _, endpoint := range officialEndpoints {
+		prof, err := c.fetchOfficialProfile(ctx, endpoint)
+		if err == nil {
+			return prof, nil
+		}
+		if errors.Is(err, ErrNotFound) {
+			return nil, ErrNotFound
+		}
+		lastErr = err
+	}
+
+	// Both official Mojang endpoints had a transient error (e.g. 429/5xx/network); fall back to PlayerDB
+	prof, err := c.fetchPlayerDBProfile(ctx, escaped)
+	if err == nil {
+		return prof, nil
+	}
+	if errors.Is(err, ErrNotFound) {
+		return nil, ErrNotFound
+	}
+	if lastErr != nil {
+		return nil, lastErr
+	}
+	return nil, err
+}
+
+func (c *Client) fetchOfficialProfile(ctx context.Context, endpoint string) (*Profile, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil, err
@@ -66,6 +100,7 @@ func (c *Client) LookupUsername(ctx context.Context, username string) (*Profile,
 
 	resp, err := c.http.Do(req)
 	if err != nil {
+		log.Printf("mojang GET %s network error: %v", endpoint, err)
 		return nil, fmt.Errorf("mojang lookup failed: %w", err)
 	}
 	defer resp.Body.Close()
@@ -74,6 +109,8 @@ func (c *Client) LookupUsername(ctx context.Context, username string) (*Profile,
 		return nil, ErrNotFound
 	}
 	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		log.Printf("mojang GET %s -> HTTP %d: %s", endpoint, resp.StatusCode, strings.TrimSpace(string(body)))
 		return nil, fmt.Errorf("mojang api returned status %d", resp.StatusCode)
 	}
 
@@ -94,6 +131,57 @@ func (c *Client) LookupUsername(ctx context.Context, username string) (*Profile,
 	}, nil
 }
 
+func (c *Client) fetchPlayerDBProfile(ctx context.Context, escapedUsername string) (*Profile, error) {
+	endpoint := "https://playerdb.co/api/player/minecraft/" + escapedUsername
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "itmc.se/1.0 (+https://itmc.se)")
+
+	resp, err := c.http.Do(req)
+	if err != nil {
+		log.Printf("playerdb GET %s network error: %v", endpoint, err)
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusBadRequest {
+		return nil, ErrNotFound
+	}
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		log.Printf("playerdb GET %s -> HTTP %d: %s", endpoint, resp.StatusCode, strings.TrimSpace(string(body)))
+		return nil, fmt.Errorf("playerdb returned status %d", resp.StatusCode)
+	}
+
+	var payload struct {
+		Success bool   `json:"success"`
+		Code    string `json:"code"`
+		Data    struct {
+			Player struct {
+				ID       string `json:"id"`
+				Username string `json:"username"`
+			} `json:"player"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		return nil, err
+	}
+	if !payload.Success || payload.Data.Player.ID == "" {
+		return nil, ErrNotFound
+	}
+	formatted, err := FormatUUID(payload.Data.Player.ID)
+	if err != nil {
+		return nil, err
+	}
+	return &Profile{
+		UUID:     formatted,
+		Username: payload.Data.Player.Username,
+	}, nil
+}
+
 func (c *Client) LookupUUID(ctx context.Context, uuid string) (*Profile, error) {
 	compact := CompactUUID(uuid)
 	if len(compact) != 32 {
@@ -101,39 +189,5 @@ func (c *Client) LookupUUID(ctx context.Context, uuid string) (*Profile, error) 
 	}
 
 	endpoint := "https://sessionserver.mojang.com/session/minecraft/profile/" + url.PathEscape(compact)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "itmc.se/1.0")
-
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("mojang uuid lookup failed: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusNoContent {
-		return nil, ErrNotFound
-	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("mojang sessionserver returned status %d", resp.StatusCode)
-	}
-
-	var payload struct {
-		ID   string `json:"id"`
-		Name string `json:"name"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
-		return nil, err
-	}
-	formatted, err := FormatUUID(payload.ID)
-	if err != nil {
-		return nil, err
-	}
-	return &Profile{
-		UUID:     formatted,
-		Username: payload.Name,
-	}, nil
+	return c.fetchOfficialProfile(ctx, endpoint)
 }
